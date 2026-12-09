@@ -212,14 +212,14 @@ public enum CombatResolver {
                 )
             }
 
-            // 士気変化の適用
+            // 士気変化の適用（現実的な会戦の粘り強さに調整）
             if losses > 0 || units[i].isEngaged {
                 let casualtyMoraleDrop = (Double(losses) / Double(units[i].initialSoldiers))
-                    * 1.55
+                    * 1.05
                     * worstArc[i].moraleShockMultiplier
                     / units[i].archetype.baseMoraleResilience
-                let sustainedFlankShock = (units[i].isEngaged && worstArc[i] == .flank) ? 0.024
-                    : ((units[i].isEngaged && worstArc[i] == .rear) ? 0.045 : 0.0)
+                let sustainedFlankShock = (units[i].isEngaged && worstArc[i] == .flank) ? 0.016
+                    : ((units[i].isEngaged && worstArc[i] == .rear) ? 0.030 : 0.0)
                 units[i].morale = GeometryMath.clamp(
                     units[i].morale - casualtyMoraleDrop - pendingMoraleLoss[i] - sustainedFlankShock,
                     min: 0.0,
@@ -391,13 +391,13 @@ public enum CombatResolver {
         let attackPower = attacker.archetype.meleeAttack * attacker.commandEfficiency * fatigueFactor * roughMod * antiCavMod * chargeMod
         let defenseValue = max(12.0, defender.archetype.meleeDefense * terrainDefense * (defender.routingState == .routed ? 0.55 : 1.0))
 
-        // 15秒Tickあたりの基準係数（500 vs 500の互角正面戦で毎Tick約3名＝1分約12名ペース）
-        let baseRate = 0.030
+        // 15秒Tickあたりの基準係数（500 vs 500の正面戦が15〜30分かけてジリジリ削り合う会戦ペース）
+        let baseRate = 0.017
         let variance = rng.nextDouble(in: 0.85...1.15)
         let expected = baseRate * attackerScale * (attackPower / defenseValue) * outgoingFacingEff * effectiveExposure * elevationMod * variance
 
         let casualties = stochasticRound(expected, rng: &rng)
-        let extraShock = (chargeMod > 1.15 ? 0.035 : 0.0)
+        let extraShock = (chargeMod > 1.15 ? 0.024 : 0.0)
         return StrikeResult(casualties: casualties, moraleShock: extraShock, arcOnDefender: arcOnDefender)
     }
 
@@ -489,7 +489,7 @@ public enum CombatResolver {
         let engagedPenalty = (weapon.trajectory == .arc && target.isEngaged) ? 0.65 : 1.0
 
         let variance = rng.nextDouble(in: 0.82...1.18)
-        let expected = 0.042 * shooterScale * (weapon.firepower * shooter.commandEfficiency * rainFactor * fatigueFactor / effectiveArmor)
+        let expected = 0.028 * shooterScale * (weapon.firepower * shooter.commandEfficiency * rainFactor * fatigueFactor / effectiveArmor)
             * elevationMod * angleMod * engagedPenalty * variance
 
         let casualties = stochasticRound(expected, rng: &rng)

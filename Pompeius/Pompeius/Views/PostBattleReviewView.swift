@@ -2,26 +2,37 @@ import Charts
 import PompeiusCore
 import SwiftUI
 
-/// 画面③：感想戦画面（霧なし神の視点リプレイ ＋ Swift Charts 推移グラフ ＋ 全真相ログ ＋ AI参謀講評用JSON）
+/// 画面③：After-Action Report (AAR / 感想戦) — 0.25x〜2xスロー再生・コマ送り・X軸適正化グラフ・規模切替
 struct PostBattleReviewView: View {
     @Bindable var store: GameStore
     @State private var showJSONSheet = false
 
     var body: some View {
         if let rec = store.recording, let engine = store.engine {
+            let s = store.strings
+            let groupNums = store.playerGroupNumberMap()
             let safeIdx = min(max(0, store.reviewFrameIndex), max(0, rec.snapshots.count - 1))
             let currentSnap = rec.snapshots.isEmpty ? nil : rec.snapshots[safeIdx]
-            let unitMeta = Dictionary(uniqueKeysWithValues: engine.units.map { ($0.id, ($0.archetype.category, $0.containsSupremeCommander)) })
+            let unitMeta = Dictionary(uniqueKeysWithValues: engine.units.map { u in
+                (u.id, (u.archetype.category, u.containsSupremeCommander, u.faction == .player ? groupNums[u.groupID] : nil))
+            })
+
+            // グラフX軸を合戦の実際の開始〜終了時刻にピッタリ合わせる（00:00からの潰れを修正）
+            let minTick = rec.snapshots.first?.tick ?? 0
+            let maxTick = max(minTick + 4, rec.snapshots.last?.tick ?? (minTick + 4))
+            let dayStartMin = engine.scenario.dayStartMinute
 
             HStack(spacing: 10) {
-                // MARK: 左 62%：霧なし神の視点リプレイ ＋ Swift Charts 推移グラフ
+                // MARK: 左 63%：霧なし神の視点リプレイ ＋ スロー再生バー ＋ Swift Charts
                 VStack(spacing: 8) {
-                    // 霧なしマップリプレイ
-                    ZStack(alignment: .topLeading) {
+                    ZStack {
                         TacticalMapView(
                             mapData: engine.scenario.mapData,
                             liveEngine: nil,
                             selectedUnitID: nil,
+                            selectedGroupID: nil,
+                            groupNumbers: groupNums,
+                            unitDisplayScale: store.unitDisplayScale,
                             godView: true,
                             isHQMoveMode: false,
                             tickVersion: safeIdx,
@@ -30,27 +41,78 @@ struct PostBattleReviewView: View {
                         )
                         .clipShape(RoundedRectangle(cornerRadius: 10))
 
-                        if let snap = currentSnap {
-                            Text("感想戦リプレイ（神の視点） \(GameStore.formatClock(minuteFromMidnight: snap.minuteFromMidnight))")
-                                .font(.caption2.monospacedDigit().bold())
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .background(.ultraThickMaterial, in: Capsule())
-                                .padding(8)
+                        VStack {
+                            HStack {
+                                if let snap = currentSnap {
+                                    Text("\(s.t("AAR Replay (God View)", "感想戦リプレイ（神の視点）")) · \(GameStore.formatClock(minuteFromMidnight: snap.minuteFromMidnight))")
+                                        .font(.caption2.monospacedDigit().bold())
+                                        .foregroundStyle(.white)
+                                        .padding(.horizontal, 9)
+                                        .padding(.vertical, 4)
+                                        .background(Color.black.opacity(0.74), in: Capsule())
+                                }
+                                Spacer()
+                                Button {
+                                    store.unitDisplayScale = (store.unitDisplayScale == .emphasized) ? .realScale : .emphasized
+                                } label: {
+                                    Text(store.unitDisplayScale == .emphasized ? s.t("Scaled", "規模強調") : s.t("Real", "実寸"))
+                                        .font(.caption2.bold())
+                                        .foregroundStyle(.white)
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 4)
+                                        .background(Color.black.opacity(0.74), in: Capsule())
+                                }
+                            }
+                            Spacer()
                         }
+                        .padding(8)
                     }
                     .frame(maxHeight: .infinity)
 
-                    // リプレイ・シークバー
-                    HStack(spacing: 10) {
+                    // リプレイ操作バー（0.25x / 0.5x / 1x / 2x ＋ コマ送り ＋ シークバー）
+                    HStack(spacing: 6) {
                         Button {
                             store.toggleReviewPlayback()
                         } label: {
                             Image(systemName: store.isReviewPlaying ? "pause.fill" : "play.fill")
                                 .font(.caption.bold())
-                                .frame(width: 30, height: 26)
+                                .frame(width: 28, height: 26)
                                 .background(Color.orange, in: RoundedRectangle(cornerRadius: 6))
                                 .foregroundStyle(.black)
+                        }
+
+                        // コマ送り（-30秒 / +30秒）
+                        Button {
+                            store.stepReviewFrame(-1)
+                        } label: {
+                            Image(systemName: "backward.frame.fill")
+                                .font(.caption2)
+                                .frame(width: 24, height: 24)
+                                .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 5))
+                        }
+                        Button {
+                            store.stepReviewFrame(1)
+                        } label: {
+                            Image(systemName: "forward.frame.fill")
+                                .font(.caption2)
+                                .frame(width: 24, height: 24)
+                                .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 5))
+                        }
+
+                        // 0.25x / 0.5x / 1x / 2x 速度切替
+                        HStack(spacing: 2) {
+                            ForEach([0.25, 0.5, 1.0, 2.0], id: \.self) { spd in
+                                Button {
+                                    store.setReviewSpeed(spd)
+                                } label: {
+                                    Text(spd == 1.0 ? "1x" : (spd == 2.0 ? "2x" : String(format: "%.2gx", spd)))
+                                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                        .padding(.horizontal, 5)
+                                        .padding(.vertical, 5)
+                                        .background(abs(store.reviewSpeedMultiplier - spd) < 0.01 ? Color.orange : Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 5))
+                                        .foregroundStyle(abs(store.reviewSpeedMultiplier - spd) < 0.01 ? .black : .primary)
+                                }
+                            }
                         }
 
                         if rec.snapshots.count > 1 {
@@ -66,80 +128,87 @@ struct PostBattleReviewView: View {
                         }
                     }
 
-                    // Swift Charts：時系列 兵数推移グラフ
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("兵数推移（青：自軍残兵 / 赤：敵軍残兵 / 縦線：現在リプレイ時刻）")
+                    // Swift Charts：合戦時間帯にジャストフィットする推移グラフ
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(s.t("Strength Timeline (Blue: Friendly / Red: Enemy)", "兵数推移（青：自軍残兵 / 赤：敵軍残兵 / 縦線：現在時刻）"))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                         Chart {
                             ForEach(rec.snapshots, id: \.tick) { snap in
                                 LineMark(
-                                    x: .value("時刻", snap.minuteFromMidnight),
-                                    y: .value("兵数", snap.playerAliveSoldiers),
-                                    series: .value("陣営", "自軍")
+                                    x: .value("Tick", snap.tick),
+                                    y: .value("Strength", snap.playerAliveSoldiers),
+                                    series: .value("Faction", "Friendly")
                                 )
                                 .foregroundStyle(.blue)
+                                .lineStyle(StrokeStyle(lineWidth: 2.0))
 
                                 LineMark(
-                                    x: .value("時刻", snap.minuteFromMidnight),
-                                    y: .value("兵数", snap.enemyAliveSoldiers),
-                                    series: .value("陣営", "敵軍")
+                                    x: .value("Tick", snap.tick),
+                                    y: .value("Strength", snap.enemyAliveSoldiers),
+                                    series: .value("Faction", "Enemy")
                                 )
                                 .foregroundStyle(.red)
+                                .lineStyle(StrokeStyle(lineWidth: 2.0))
                             }
                             if let snap = currentSnap {
-                                RuleMark(x: .value("現在", snap.minuteFromMidnight))
+                                RuleMark(x: .value("Current", snap.tick))
                                     .foregroundStyle(.orange)
                                     .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
                             }
                         }
+                        .chartXScale(domain: minTick...maxTick)
                         .chartXAxis {
                             AxisMarks(values: .automatic(desiredCount: 5)) { value in
-                                if let min = value.as(Int.self) {
-                                    AxisValueLabel(GameStore.formatClock(minuteFromMidnight: min))
+                                if let t = value.as(Int.self) {
+                                    let minFromMidnight = dayStartMin + (t / 4)
+                                    AxisValueLabel(GameStore.formatClock(minuteFromMidnight: minFromMidnight))
                                 }
                             }
                         }
-                        .frame(height: 92)
+                        .frame(height: 88)
                     }
                     .padding(8)
                     .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
                 }
 
-                // MARK: 右 38%：戦果サマリー ＋ 全真相イベント年表 ＋ JSONエクスポート
-                VStack(alignment: .leading, spacing: 8) {
-                    // 勝敗＆損耗比サマリー
+                // MARK: 右 37%：AAR戦果サマリー ＋ 全真相イベント年表 ＋ JSONエクスポート
+                VStack(alignment: .leading, spacing: 7) {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
-                            Text(rec.outcome.winner == .player ? "戦果：勝利" : (rec.outcome.winner == .enemy ? "戦果：敗北" : "戦果：引き分け"))
-                                .font(.headline.bold())
+                            Text(s.outcomeHeadline(rec.outcome))
+                                .font(.subheadline.bold())
                                 .foregroundStyle(rec.outcome.winner == .player ? .green : (rec.outcome.winner == .enemy ? .red : .orange))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
                             Spacer()
-                            Text("損耗比 自\(Int(rec.outcome.playerShareOfTotalCasualties * 100)) : 敵\(Int((1 - rec.outcome.playerShareOfTotalCasualties) * 100))")
+                            Text("\(Int(rec.outcome.playerShareOfTotalCasualties * 100)) : \(Int((1 - rec.outcome.playerShareOfTotalCasualties) * 100))")
                                 .font(.caption.monospacedDigit().bold())
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2)
                                 .background(Color.orange.opacity(0.22), in: Capsule())
                         }
-                        Text("自軍損耗: -\(rec.outcome.playerCasualties)名（残 \(rec.outcome.playerRemainingSoldiers)） / 敵軍損耗: -\(rec.outcome.enemyCasualties)名（残 \(rec.outcome.enemyRemainingSoldiers)）")
-                            .font(.caption2.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                        Text(s.t(
+                            "Losses: Friendly -\(rec.outcome.playerCasualties) (\(rec.outcome.playerRemainingSoldiers) left) · Enemy -\(rec.outcome.enemyCasualties) (\(rec.outcome.enemyRemainingSoldiers) left)",
+                            "損耗 自 -\(rec.outcome.playerCasualties)（残\(rec.outcome.playerRemainingSoldiers)） / 敵 -\(rec.outcome.enemyCasualties)（残\(rec.outcome.enemyRemainingSoldiers)）"
+                        ))
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundStyle(.secondary)
                     }
-                    .padding(10)
+                    .padding(8)
                     .background(Color(uiColor: .tertiarySystemBackground), in: RoundedRectangle(cornerRadius: 8))
 
                     HStack {
-                        Text("全真相ログ（霧の裏側も開示）")
+                        Text(s.t("After-Action Report (Full Log)", "感想戦（全真相ログ）"))
                             .font(.caption.bold())
                         Spacer()
-                        Toggle("重要のみ", isOn: $store.showOnlyMajorLogs)
+                        Toggle(s.t("Key Only", "重要のみ"), isOn: $store.showOnlyMajorLogs)
                             .font(.caption2)
                             .fixedSize()
                     }
 
-                    // イベント年表
                     ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 6) {
+                        LazyVStack(alignment: .leading, spacing: 5) {
                             let filtered = rec.events.filter { ev in
                                 !store.showOnlyMajorLogs || isMajorEvent(ev.kind)
                             }
@@ -150,11 +219,11 @@ struct PostBattleReviewView: View {
                                         .foregroundStyle(.secondary)
                                     VStack(alignment: .leading, spacing: 2) {
                                         if !ev.visibleToPlayerAtTime {
-                                            Text("戦闘中は視界外 / 内部判定")
+                                            Text(s.t("Hidden during battle (Fog / Internal)", "戦闘中は視界外 / 内部判定"))
                                                 .font(.system(size: 9, weight: .bold))
                                                 .foregroundStyle(.purple)
                                         }
-                                        Text(ev.summary)
+                                        Text(s.formatEvent(ev, units: engine.units))
                                             .font(.caption2)
                                     }
                                 }
@@ -170,13 +239,12 @@ struct PostBattleReviewView: View {
                         }
                     }
 
-                    // 下部ボタン（JSON確認・編成へ戻る）
-                    HStack(spacing: 8) {
+                    HStack(spacing: 6) {
                         Button {
                             showJSONSheet = true
                         } label: {
-                            Label("AI講評JSON", systemImage: "doc.text.magnifyingglass")
-                                .font(.caption.bold())
+                            Label(s.t("AAR JSON", "AI講評JSON"), systemImage: "doc.text.magnifyingglass")
+                                .font(.caption2.bold())
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 8)
                                 .background(Color.purple.opacity(0.22), in: RoundedRectangle(cornerRadius: 8))
@@ -185,8 +253,8 @@ struct PostBattleReviewView: View {
                         Button {
                             store.returnToPreparation(randomizeSeed: true)
                         } label: {
-                            Text("編成を変えて再戦")
-                                .font(.caption.bold())
+                            Text(s.t("Re-build & Retry", "編成を変えて再戦"))
+                                .font(.caption2.bold())
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 8)
                                 .background(Color.orange, in: RoundedRectangle(cornerRadius: 8))
@@ -194,11 +262,11 @@ struct PostBattleReviewView: View {
                         }
                     }
                 }
-                .frame(width: 272)
+                .frame(width: 274)
                 .padding(8)
                 .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
             }
-            .padding(10)
+            .padding(8)
             .sheet(isPresented: $showJSONSheet) {
                 NavigationStack {
                     ScrollView {
@@ -207,10 +275,10 @@ struct PostBattleReviewView: View {
                             .padding()
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .navigationTitle("AI参謀講評用 BattleRecording JSON")
+                    .navigationTitle(s.t("AAR Telemetry JSON (for AI Staff)", "AI参謀講評用 AAR JSON"))
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
-                            Button("閉じる") { showJSONSheet = false }
+                            Button(s.t("Close", "閉じる")) { showJSONSheet = false }
                         }
                     }
                 }

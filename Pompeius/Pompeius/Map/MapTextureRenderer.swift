@@ -4,10 +4,10 @@ import PompeiusCore
 import UIKit
 
 /// 事前ベイク済みの BattlefieldMapData（25m標高＋地形メッシュ）から
-/// 古地図風の陰影起伏・等高線マップ画像と、戦場の霧マスク画像を生成するレンダラ
+/// バイリニア補間で滑らかな等高線・陰影起伏の古地図テクスチャと戦場の霧マスクを生成するレンダラ
 enum MapTextureRenderer {
 
-    /// 古地図風ベース地形マップを生成（シナリオ開始時に1回だけ生成してキャッシュ）
+    /// 古地図風ベース地形マップを生成（ピクセル単位のバイリニア標高補間で滑らかな等高線を描画）
     static func renderParchmentMap(map: BattlefieldMapData, pixelsPerCell: Int = 6) -> UIImage {
         let width = map.columns * pixelsPerCell
         let height = map.rows * pixelsPerCell
@@ -18,22 +18,54 @@ enum MapTextureRenderer {
         let maxElev = Double(max(Int(minElev) + 1, Int(map.elevationsMeters.max() ?? 60)))
         let elevSpan = max(1.0, maxElev - minElev)
 
-        for r in 0..<map.rows {
-            for c in 0..<map.columns {
-                let idx = r * map.columns + c
-                let elev = Double(map.elevationsMeters[idx])
+        @inline(__always)
+        func sampleSmoothElevation(gx: Double, gy: Double) -> Double {
+            let x = GeometryMath.clamp(gx, min: 0, max: Double(map.columns - 1))
+            let y = GeometryMath.clamp(gy, min: 0, max: Double(map.rows - 1))
+            let c0 = Int(floor(x))
+            let r0 = Int(floor(y))
+            let c1 = min(map.columns - 1, c0 + 1)
+            let r1 = min(map.rows - 1, r0 + 1)
+            let fx = x - Double(c0)
+            let fy = y - Double(r0)
+
+            let e00 = Double(map.elevationsMeters[r0 * map.columns + c0])
+            let e10 = Double(map.elevationsMeters[r0 * map.columns + c1])
+            let e01 = Double(map.elevationsMeters[r1 * map.columns + c0])
+            let e11 = Double(map.elevationsMeters[r1 * map.columns + c1])
+
+            let top = e00 + (e10 - e00) * fx
+            let bottom = e01 + (e11 - e01) * fx
+            return top + (bottom - top) * fy
+        }
+
+        let invPPC = 1.0 / Double(pixelsPerCell)
+        let contourInterval = 12.0
+
+        for py in 0..<height {
+            let gy = (Double(py) + 0.5) * invPPC - 0.5
+            let cellRow = min(map.rows - 1, py / pixelsPerCell)
+            let isHGrid = (py % (pixelsPerCell * 10) == 0)
+
+            for px in 0..<width {
+                let gx = (Double(px) + 0.5) * invPPC - 0.5
+                let cellCol = min(map.columns - 1, px / pixelsPerCell)
+                let terrain = map.terrainTypes[cellRow * map.columns + cellCol]
+
+                let elev = sampleSmoothElevation(gx: gx, gy: gy)
+                let elevRight = sampleSmoothElevation(gx: gx + invPPC, gy: gy)
+                let elevDown = sampleSmoothElevation(gx: gx, gy: gy + invPPC)
                 let normElev = (elev - minElev) / elevSpan
-                let terrain = map.terrainTypes[idx]
 
-                // 北西からの簡易ヒルシェード（陰影起伏）
-                let leftElev = c > 0 ? Double(map.elevationsMeters[r * map.columns + (c - 1)]) : elev
-                let upElev = r > 0 ? Double(map.elevationsMeters[(r - 1) * map.columns + c]) : elev
-                let slopeShade = GeometryMath.clamp(((elev - leftElev) + (elev - upElev)) * 0.015, min: -0.14, max: 0.14)
+                // 滑らかな北西光ヒルシェード
+                let dx = (elevRight - elev) * Double(pixelsPerCell)
+                let dy = (elevDown - elev) * Double(pixelsPerCell)
+                let slopeShade = GeometryMath.clamp((-dx - dy) * 0.018, min: -0.14, max: 0.14)
 
-                // ベース羊皮紙色（低地は落ち着いた茶ベージュ、高台は明るい黄土色）
-                var red = 224.0 + normElev * 16.0 + slopeShade * 95.0
-                var green = 212.0 + normElev * 6.0 + slopeShade * 90.0
-                var blue = 182.0 - normElev * 16.0 + slopeShade * 75.0
+                // ベース羊皮紙色
+                var red = 225.0 + normElev * 15.0 + slopeShade * 95.0
+                var green = 213.0 + normElev * 6.0 + slopeShade * 90.0
+                var blue = 183.0 - normElev * 16.0 + slopeShade * 75.0
 
                 switch terrain {
                 case .plain:
@@ -41,49 +73,44 @@ enum MapTextureRenderer {
                 case .road:
                     red = 198; green = 182; blue = 152
                 case .forest:
-                    red = 122 + slopeShade * 50; green = 152 + slopeShade * 50; blue = 104 + slopeShade * 40
+                    red = 118 + slopeShade * 55; green = 148 + slopeShade * 55; blue = 100 + slopeShade * 42
                 case .shallowRiver:
-                    red = 112; green = 166; blue = 196
+                    red = 108; green = 164; blue = 196
                 case .deepRiver:
-                    red = 68; green = 118; blue = 162
+                    red = 64; green = 114; blue = 160
                 case .marsh:
-                    red = 148; green = 154; blue = 124
+                    red = 146; green = 154; blue = 122
                 case .fieldFortification:
-                    red = 116; green = 88; blue = 58
+                    red = 112; green = 84; blue = 54
                 case .ditch:
-                    red = 128; green = 116; blue = 98
+                    red = 126; green = 114; blue = 96
                 }
 
-                // 12mごとの等高線判定
-                let contourBand = Int(floor(elev / 12.0))
-                let rightBand = c + 1 < map.columns ? Int(floor(Double(map.elevationsMeters[r * map.columns + (c + 1)]) / 12.0)) : contourBand
-                let downBand = r + 1 < map.rows ? Int(floor(Double(map.elevationsMeters[(r + 1) * map.columns + c]) / 12.0)) : contourBand
-                let isContour = (contourBand != rightBand) || (contourBand != downBand)
-                if isContour && terrain != .deepRiver && terrain != .shallowRiver {
-                    red *= 0.78
-                    green *= 0.75
-                    blue *= 0.70
-                }
-
-                // 250m（10セル）ごとの薄い戦術方眼ライン
-                let isGridEdge = (c % 10 == 0) || (r % 10 == 0)
-
-                let rByte = UInt8(GeometryMath.clamp(red, min: 0, max: 255))
-                let gByte = UInt8(GeometryMath.clamp(green, min: 0, max: 255))
-                let bByte = UInt8(GeometryMath.clamp(blue, min: 0, max: 255))
-
-                for py in 0..<pixelsPerCell {
-                    let y = r * pixelsPerCell + py
-                    for px in 0..<pixelsPerCell {
-                        let x = c * pixelsPerCell + px
-                        let offset = (y * width + x) * 4
-                        let gridDarken = (isGridEdge && (px == 0 || py == 0))
-                        rgba[offset]     = gridDarken ? UInt8(Double(rByte) * 0.90) : rByte
-                        rgba[offset + 1] = gridDarken ? UInt8(Double(gByte) * 0.90) : gByte
-                        rgba[offset + 2] = gridDarken ? UInt8(Double(bByte) * 0.90) : bByte
-                        rgba[offset + 3] = 255
+                // ピクセル単位で滑らかな等高線（12m刻み）
+                if terrain != .deepRiver && terrain != .shallowRiver {
+                    let b0 = Int(floor(elev / contourInterval))
+                    let bR = Int(floor(elevRight / contourInterval))
+                    let bD = Int(floor(elevDown / contourInterval))
+                    if b0 != bR || b0 != bD {
+                        red *= 0.76
+                        green *= 0.73
+                        blue *= 0.68
                     }
                 }
+
+                // 250m戦術方眼ライン
+                let isGrid = isHGrid || (px % (pixelsPerCell * 10) == 0)
+                if isGrid {
+                    red *= 0.91
+                    green *= 0.91
+                    blue *= 0.91
+                }
+
+                let offset = (py * width + px) * 4
+                rgba[offset]     = UInt8(GeometryMath.clamp(red, min: 0, max: 255))
+                rgba[offset + 1] = UInt8(GeometryMath.clamp(green, min: 0, max: 255))
+                rgba[offset + 2] = UInt8(GeometryMath.clamp(blue, min: 0, max: 255))
+                rgba[offset + 3] = 255
             }
         }
 
@@ -110,7 +137,6 @@ enum MapTextureRenderer {
         observerPosition: Vec2,
         visibilityMeters: Double
     ) -> UIImage {
-        // 低解像度グリッド（半解像度: 60x36）で超高速レイキャスト → バイリニア補間で滑らかな霧を描画
         let stride = 2
         let cols = max(1, map.columns / stride)
         let rows = max(1, map.rows / stride)
@@ -134,11 +160,10 @@ enum MapTextureRenderer {
                     rgba[offset + 2] = 0
                     rgba[offset + 3] = 0
                 } else {
-                    // 視界外は濃い墨灰色の戦場の霧（地形の輪郭はうっすら見える濃さ）
-                    let alpha: UInt8 = 158
-                    rgba[offset] = 22
-                    rgba[offset + 1] = 24
-                    rgba[offset + 2] = 30
+                    let alpha: UInt8 = 152
+                    rgba[offset] = 20
+                    rgba[offset + 1] = 22
+                    rgba[offset + 2] = 28
                     rgba[offset + 3] = alpha
                 }
             }

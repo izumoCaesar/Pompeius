@@ -34,7 +34,7 @@ enum BuiltInScenarios {
                 skill: 0.90,
                 ncoCount: 4,
                 requiredNCOs: 4,
-                position: Vec2(x: 560, y: 1080),
+                position: Vec2(x: 420, y: 1080),
                 facingRadians: 0
             ),
             groups: [
@@ -44,8 +44,8 @@ enum BuiltInScenarios {
                     leader: CommanderSpec(name: "軍団長 グラックス", rank: .groupLeader, commandSkill: 0.84, loyalty: 0.92, trainingMonthsWithSubordinates: 20, costPoints: 80),
                     initialOrder: .advance(sectorID: "left", stance: .advanceAttack, target: .nearestEnemy),
                     units: [
-                        SampleScenarios.makeUnit(name: "左翼・重装コホルス", archetypeID: "roman_legionary", soldiers: 450, trainingMonths: 20, skill: 0.84, position: Vec2(x: 1020, y: 560), facingRadians: 0),
-                        SampleScenarios.makeUnit(name: "左翼・クレタ弓兵", archetypeID: "cretan_archers", soldiers: 250, trainingMonths: 14, skill: 0.78, position: Vec2(x: 880, y: 600), facingRadians: 0)
+                        SampleScenarios.makeUnit(name: "左翼・重装コホルス", archetypeID: "roman_legionary", soldiers: 450, trainingMonths: 20, skill: 0.84, position: Vec2(x: 840, y: 560), facingRadians: 0),
+                        SampleScenarios.makeUnit(name: "左翼・クレタ弓兵", archetypeID: "cretan_archers", soldiers: 250, trainingMonths: 14, skill: 0.78, position: Vec2(x: 700, y: 600), facingRadians: 0)
                     ]
                 ),
                 CommandGroupBuildSpec(
@@ -54,8 +54,8 @@ enum BuiltInScenarios {
                     leader: nil,
                     initialOrder: .holdLine(sectorID: "center"),
                     units: [
-                        SampleScenarios.makeUnit(name: "中央・第1コホルス", archetypeID: "roman_legionary", soldiers: 500, trainingMonths: 18, skill: 0.82, position: Vec2(x: 1100, y: 900), facingRadians: 0),
-                        SampleScenarios.makeUnit(name: "中央・長槍ファランクス", archetypeID: "phalanx_pikemen", soldiers: 400, trainingMonths: 16, skill: 0.80, position: Vec2(x: 1080, y: 1060), facingRadians: 0)
+                        SampleScenarios.makeUnit(name: "中央・第1コホルス", archetypeID: "roman_legionary", soldiers: 500, trainingMonths: 18, skill: 0.82, position: Vec2(x: 880, y: 900), facingRadians: 0),
+                        SampleScenarios.makeUnit(name: "中央・長槍ファランクス", archetypeID: "phalanx_pikemen", soldiers: 400, trainingMonths: 16, skill: 0.80, position: Vec2(x: 860, y: 1060), facingRadians: 0)
                     ]
                 ),
                 CommandGroupBuildSpec(
@@ -64,8 +64,8 @@ enum BuiltInScenarios {
                     leader: CommanderSpec(name: "軍団長 ルキウス", rank: .groupLeader, commandSkill: 0.72, loyalty: 0.85, trainingMonthsWithSubordinates: 6, costPoints: 60),
                     initialOrder: .holdLine(sectorID: "right"),
                     units: [
-                        SampleScenarios.makeUnit(name: "右翼・補助軽装兵", archetypeID: "auxiliary_light", soldiers: 450, trainingMonths: 4, skill: 0.68, ncoCount: 3, requiredNCOs: 5, position: Vec2(x: 1150, y: 1300), facingRadians: 0),
-                        SampleScenarios.makeUnit(name: "右翼・ヌミディア軽騎兵", archetypeID: "numidian_light_cav", soldiers: 220, trainingMonths: 12, skill: 0.80, position: Vec2(x: 1000, y: 1460), facingRadians: 0)
+                        SampleScenarios.makeUnit(name: "右翼・補助軽装兵", archetypeID: "auxiliary_light", soldiers: 450, trainingMonths: 4, skill: 0.68, ncoCount: 3, requiredNCOs: 5, position: Vec2(x: 900, y: 1300), facingRadians: 0),
+                        SampleScenarios.makeUnit(name: "右翼・ヌミディア軽騎兵", archetypeID: "numidian_light_cav", soldiers: 220, trainingMonths: 12, skill: 0.80, position: Vec2(x: 760, y: 1460), facingRadians: 0)
                     ]
                 )
             ],
@@ -85,7 +85,7 @@ enum BuiltInScenarios {
                 skill: 0.90,
                 ncoCount: 4,
                 requiredNCOs: 4,
-                position: Vec2(x: 2480, y: 780),
+                position: Vec2(x: 2620, y: 780),
                 facingRadians: .pi
             ),
             groups: [
@@ -94,8 +94,8 @@ enum BuiltInScenarios {
                     leader: CommanderSpec(name: "敵将 カルロ", rank: .groupLeader, commandSkill: 0.82, loyalty: 0.92, trainingMonthsWithSubordinates: 18),
                     initialOrder: .advance(sectorID: "left", stance: .advanceAttack, target: .nearestEnemy),
                     units: [
-                        SampleScenarios.makeUnit(name: "敵北翼・長槍隊", archetypeID: "phalanx_pikemen", soldiers: 480, trainingMonths: 18, position: Vec2(x: 2000, y: 580), facingRadians: .pi),
-                        SampleScenarios.makeUnit(name: "敵北翼・弓兵隊", archetypeID: "cretan_archers", soldiers: 260, trainingMonths: 14, position: Vec2(x: 2150, y: 600), facingRadians: .pi)
+                        SampleScenarios.makeUnit(name: "敵北翼・長槍隊", archetypeID: "phalanx_pikemen", soldiers: 480, trainingMonths: 18, position: Vec2(x: 2180, y: 580), facingRadians: .pi),
+                        SampleScenarios.makeUnit(name: "敵北翼・弓兵隊", archetypeID: "cretan_archers", soldiers: 260, trainingMonths: 14, position: Vec2(x: 2320, y: 600), facingRadians: .pi)
                     ]
                 ),
                 CommandGroupBuildSpec(
@@ -103,8 +103,8 @@ enum BuiltInScenarios {
                     leader: CommanderSpec(name: "敵将 ハミルカル", rank: .groupLeader, commandSkill: 0.86, loyalty: 0.94, trainingMonthsWithSubordinates: 22),
                     initialOrder: .advance(sectorID: "center", stance: .advanceAttack, target: .nearestEnemy),
                     units: [
-                        SampleScenarios.makeUnit(name: "敵中央・重装歩兵", archetypeID: "roman_legionary", soldiers: 540, trainingMonths: 20, position: Vec2(x: 1960, y: 920), facingRadians: .pi),
-                        SampleScenarios.makeUnit(name: "敵中央・補助兵", archetypeID: "auxiliary_light", soldiers: 480, trainingMonths: 10, position: Vec2(x: 2020, y: 1090), facingRadians: .pi)
+                        SampleScenarios.makeUnit(name: "敵中央・重装歩兵", archetypeID: "roman_legionary", soldiers: 540, trainingMonths: 20, position: Vec2(x: 2140, y: 920), facingRadians: .pi),
+                        SampleScenarios.makeUnit(name: "敵中央・補助兵", archetypeID: "auxiliary_light", soldiers: 480, trainingMonths: 10, position: Vec2(x: 2200, y: 1090), facingRadians: .pi)
                     ]
                 ),
                 CommandGroupBuildSpec(
@@ -112,8 +112,8 @@ enum BuiltInScenarios {
                     leader: CommanderSpec(name: "敵騎兵長 マゴ", rank: .groupLeader, commandSkill: 0.88, loyalty: 0.95, trainingMonthsWithSubordinates: 26),
                     initialOrder: .flank(side: .left, target: .exposedFlank),
                     units: [
-                        SampleScenarios.makeUnit(name: "敵・森裏迂回重騎兵", archetypeID: "heavy_cavalry", soldiers: 260, trainingMonths: 24, skill: 0.88, position: Vec2(x: 2180, y: 1380), facingRadians: .pi),
-                        SampleScenarios.makeUnit(name: "敵・遊撃軽騎兵", archetypeID: "numidian_light_cav", soldiers: 220, trainingMonths: 18, skill: 0.84, position: Vec2(x: 2240, y: 1520), facingRadians: .pi)
+                        SampleScenarios.makeUnit(name: "敵・森裏迂回重騎兵", archetypeID: "heavy_cavalry", soldiers: 260, trainingMonths: 24, skill: 0.88, position: Vec2(x: 2320, y: 1380), facingRadians: .pi),
+                        SampleScenarios.makeUnit(name: "敵・遊撃軽騎兵", archetypeID: "numidian_light_cav", soldiers: 220, trainingMonths: 18, skill: 0.84, position: Vec2(x: 2380, y: 1520), facingRadians: .pi)
                     ]
                 )
             ],
@@ -167,7 +167,7 @@ enum BuiltInScenarios {
                 skill: 0.90,
                 ncoCount: 4,
                 requiredNCOs: 4,
-                position: Vec2(x: 560, y: 900),
+                position: Vec2(x: 420, y: 900),
                 facingRadians: 0
             ),
             groups: [
@@ -177,8 +177,8 @@ enum BuiltInScenarios {
                     leader: CommanderSpec(name: "譜代大将", rank: .groupLeader, commandSkill: 0.85, loyalty: 0.95, trainingMonthsWithSubordinates: 20, costPoints: 80),
                     initialOrder: .advance(sectorID: "center", stance: .advanceAttack, target: .nearestEnemy),
                     units: [
-                        SampleScenarios.makeUnit(name: "先鋒・鉄砲足軽隊", archetypeID: "ashigaru_teppo", soldiers: 340, trainingMonths: 18, position: Vec2(x: 1120, y: 780), facingRadians: 0),
-                        SampleScenarios.makeUnit(name: "先鋒・長槍足軽隊", archetypeID: "ashigaru_spear", soldiers: 480, trainingMonths: 14, position: Vec2(x: 1040, y: 920), facingRadians: 0)
+                        SampleScenarios.makeUnit(name: "先鋒・鉄砲足軽隊", archetypeID: "ashigaru_teppo", soldiers: 340, trainingMonths: 18, position: Vec2(x: 920, y: 780), facingRadians: 0),
+                        SampleScenarios.makeUnit(name: "先鋒・長槍足軽隊", archetypeID: "ashigaru_spear", soldiers: 480, trainingMonths: 14, position: Vec2(x: 840, y: 920), facingRadians: 0)
                     ]
                 ),
                 CommandGroupBuildSpec(
@@ -187,7 +187,7 @@ enum BuiltInScenarios {
                     leader: nil,
                     initialOrder: .holdLine(sectorID: "center"),
                     units: [
-                        SampleScenarios.makeUnit(name: "旗本・重装武者隊", archetypeID: "samurai_heavy", soldiers: 420, trainingMonths: 22, position: Vec2(x: 980, y: 1080), facingRadians: 0)
+                        SampleScenarios.makeUnit(name: "旗本・重装武者隊", archetypeID: "samurai_heavy", soldiers: 420, trainingMonths: 22, position: Vec2(x: 780, y: 1080), facingRadians: 0)
                     ]
                 ),
                 CommandGroupBuildSpec(
@@ -196,7 +196,7 @@ enum BuiltInScenarios {
                     leader: CommanderSpec(name: "外様大名（日和見）", rank: .groupLeader, commandSkill: 0.74, loyalty: 0.28, trainingMonthsWithSubordinates: 4, costPoints: 45),
                     initialOrder: .holdLine(sectorID: "right"),
                     units: [
-                        SampleScenarios.makeUnit(name: "外様・長槍隊", archetypeID: "ashigaru_spear", soldiers: 520, trainingMonths: 6, loyalty: 0.35, ncoCount: 3, requiredNCOs: 5, position: Vec2(x: 1220, y: 1380), facingRadians: 0)
+                        SampleScenarios.makeUnit(name: "外様・長槍隊", archetypeID: "ashigaru_spear", soldiers: 520, trainingMonths: 6, loyalty: 0.35, ncoCount: 3, requiredNCOs: 5, position: Vec2(x: 980, y: 1380), facingRadians: 0)
                     ]
                 )
             ],
@@ -216,7 +216,7 @@ enum BuiltInScenarios {
                 skill: 0.88,
                 ncoCount: 4,
                 requiredNCOs: 4,
-                position: Vec2(x: 2450, y: 920),
+                position: Vec2(x: 2600, y: 920),
                 facingRadians: .pi
             ),
             groups: [
@@ -225,8 +225,8 @@ enum BuiltInScenarios {
                     leader: CommanderSpec(name: "敵先鋒大将", rank: .groupLeader, commandSkill: 0.82, loyalty: 0.90, trainingMonthsWithSubordinates: 16),
                     initialOrder: .advance(sectorID: "center", stance: .advanceAttack, target: .nearestEnemy),
                     units: [
-                        SampleScenarios.makeUnit(name: "敵・鉄砲足軽", archetypeID: "ashigaru_teppo", soldiers: 360, trainingMonths: 16, position: Vec2(x: 1960, y: 740), facingRadians: .pi),
-                        SampleScenarios.makeUnit(name: "敵・長槍足軽", archetypeID: "ashigaru_spear", soldiers: 500, trainingMonths: 14, position: Vec2(x: 2020, y: 900), facingRadians: .pi)
+                        SampleScenarios.makeUnit(name: "敵・鉄砲足軽", archetypeID: "ashigaru_teppo", soldiers: 360, trainingMonths: 16, position: Vec2(x: 2140, y: 740), facingRadians: .pi),
+                        SampleScenarios.makeUnit(name: "敵・長槍足軽", archetypeID: "ashigaru_spear", soldiers: 500, trainingMonths: 14, position: Vec2(x: 2200, y: 900), facingRadians: .pi)
                     ]
                 ),
                 CommandGroupBuildSpec(
@@ -234,8 +234,8 @@ enum BuiltInScenarios {
                     leader: CommanderSpec(name: "敵南翼大将", rank: .groupLeader, commandSkill: 0.84, loyalty: 0.92, trainingMonthsWithSubordinates: 18),
                     initialOrder: .advance(sectorID: "right", stance: .advanceAttack, target: .nearestEnemy),
                     units: [
-                        SampleScenarios.makeUnit(name: "敵・重装武者隊", archetypeID: "samurai_heavy", soldiers: 460, trainingMonths: 18, position: Vec2(x: 2040, y: 1180), facingRadians: .pi),
-                        SampleScenarios.makeUnit(name: "敵・南翼足軽隊", archetypeID: "ashigaru_spear", soldiers: 420, trainingMonths: 10, position: Vec2(x: 2060, y: 1340), facingRadians: .pi)
+                        SampleScenarios.makeUnit(name: "敵・重装武者隊", archetypeID: "samurai_heavy", soldiers: 460, trainingMonths: 18, position: Vec2(x: 2200, y: 1180), facingRadians: .pi),
+                        SampleScenarios.makeUnit(name: "敵・南翼足軽隊", archetypeID: "ashigaru_spear", soldiers: 420, trainingMonths: 10, position: Vec2(x: 2220, y: 1340), facingRadians: .pi)
                     ]
                 )
             ],

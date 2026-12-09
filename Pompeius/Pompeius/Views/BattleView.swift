@@ -1,19 +1,25 @@
 import PompeiusCore
 import SwiftUI
 
-/// 画面②：iPhone横画面バトル画面（左70% SpriteKit 2D戦術マップ＆霧 / 右30% 総司令部パネル）
+/// 画面②：横画面バトル画面（選択軍団ハイライト＆番号連動・実寸/規模強調切替・高コントラストHUD）
 struct BattleView: View {
     @Bindable var store: GameStore
 
     var body: some View {
         if let engine = store.engine {
+            let s = store.strings
+            let groupNums = store.playerGroupNumberMap()
+
             HStack(spacing: 0) {
-                // MARK: 左 70%：戦術マップ＋上部半透明HUD
+                // MARK: 左 70%：戦術マップ＋上部高コントラストHUD
                 ZStack(alignment: .top) {
                     TacticalMapView(
                         mapData: engine.scenario.mapData,
                         liveEngine: engine,
                         selectedUnitID: store.selectedUnitID,
+                        selectedGroupID: store.selectedGroupID,
+                        groupNumbers: groupNums,
+                        unitDisplayScale: store.unitDisplayScale,
                         godView: store.showGodViewInBattleDebug,
                         isHQMoveMode: store.isMovingHQMode,
                         tickVersion: store.tickVersion,
@@ -21,6 +27,9 @@ struct BattleView: View {
                         reviewUnitMeta: [:],
                         onUnitTapped: { unitID in
                             store.selectedUnitID = unitID
+                            if let tapped = engine.units.first(where: { $0.id == unitID }), tapped.faction == .player {
+                                store.selectedGroupID = tapped.groupID
+                            }
                             store.rightPanelTab = .unitDetail
                         },
                         onMapTappedForHQMove: { worldPos in
@@ -29,62 +38,61 @@ struct BattleView: View {
                     )
                     .ignoresSafeArea(edges: [.vertical, .leading])
 
-                    // 上部HUDバー
-                    battleTopHUD(engine: engine)
-                        .padding(.horizontal, 10)
+                    battleTopHUD(engine: engine, strings: s)
+                        .padding(.horizontal, 8)
                         .padding(.top, 6)
 
-                    // 本陣移動モード案内バナー
                     if store.isMovingHQMode {
                         VStack {
                             Spacer()
-                            Text("マップ上の移動先をタップして本陣を移動（キャンセルは右パネル）")
+                            Text(s.t("Tap anywhere on map to relocate HQ", "マップ上の移動先をタップして本陣を移動"))
                                 .font(.caption.bold())
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 8)
-                                .background(Color.orange.opacity(0.92), in: Capsule())
+                                .background(Color.orange.opacity(0.95), in: Capsule())
                                 .foregroundStyle(.black)
                                 .padding(.bottom, 12)
                         }
                     }
 
-                    // 決着オーバーレイバナー
                     if let outcome = engine.outcome {
                         VStack {
                             Spacer()
-                            HStack(spacing: 14) {
+                            HStack(spacing: 12) {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(outcomeTitle(outcome))
+                                    Text(s.outcomeHeadline(outcome))
                                         .font(.headline.bold())
-                                    Text("損耗比 自軍 \(Int(outcome.playerShareOfTotalCasualties * 100))% : 敵軍 \(Int((1 - outcome.playerShareOfTotalCasualties) * 100))%（残兵 自 \(outcome.playerRemainingSoldiers) / 敵 \(outcome.enemyRemainingSoldiers)）")
-                                        .font(.caption.monospacedDigit())
+                                    Text(s.t(
+                                        "Casualty Ratio: \(Int(outcome.playerShareOfTotalCasualties * 100))% vs \(Int((1 - outcome.playerShareOfTotalCasualties) * 100))% (Men \(outcome.playerRemainingSoldiers) / \(outcome.enemyRemainingSoldiers))",
+                                        "損耗比 自 \(Int(outcome.playerShareOfTotalCasualties * 100))% : 敵 \(Int((1 - outcome.playerShareOfTotalCasualties) * 100))%（残兵 自 \(outcome.playerRemainingSoldiers) / 敵 \(outcome.enemyRemainingSoldiers)）"
+                                    ))
+                                    .font(.caption2.monospacedDigit())
                                 }
                                 Button {
                                     store.openPostBattleReview()
                                 } label: {
-                                    Text("感想戦（神の視点）へ →")
-                                        .font(.subheadline.bold())
-                                        .padding(.horizontal, 14)
+                                    Text(s.t("Open AAR →", "感想戦 (AAR) へ →"))
+                                        .font(.caption.bold())
+                                        .padding(.horizontal, 12)
                                         .padding(.vertical, 8)
                                         .background(Color.orange, in: RoundedRectangle(cornerRadius: 8))
                                         .foregroundStyle(.black)
                                 }
                             }
-                            .padding(12)
+                            .padding(10)
                             .background(.ultraThickMaterial, in: RoundedRectangle(cornerRadius: 12))
                             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.orange, lineWidth: 1.5))
-                            .padding(.bottom, 14)
+                            .padding(.bottom, 12)
                         }
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                // MARK: 右 30%：総司令部パネル（抽象コマンド・部隊詳細・伝令ログ）
+                // MARK: 右 30%：総司令部パネル
                 VStack(spacing: 8) {
-                    // タブ切替
-                    Picker("パネル", selection: $store.rightPanelTab) {
+                    Picker("Panel", selection: $store.rightPanelTab) {
                         ForEach(CommandPanelTab.allCases, id: \.self) { tab in
-                            Text(tab.rawValue).tag(tab)
+                            Text(s.panelTabLabel(tab)).tag(tab)
                         }
                     }
                     .pickerStyle(.segmented)
@@ -93,19 +101,18 @@ struct BattleView: View {
 
                     switch store.rightPanelTab {
                     case .orders:
-                        ordersPanel(engine: engine)
+                        ordersPanel(engine: engine, groupNums: groupNums, strings: s)
                     case .unitDetail:
-                        unitDetailPanel(engine: engine)
+                        unitDetailPanel(engine: engine, strings: s)
                     case .logs:
-                        logsPanel(engine: engine)
+                        logsPanel(engine: engine, strings: s)
                     }
 
-                    // 下部アクション（感想戦へ・編成へ戻る）
                     HStack(spacing: 6) {
                         Button {
                             store.openPostBattleReview()
                         } label: {
-                            Text("感想戦")
+                            Text(s.t("AAR", "感想戦 (AAR)"))
                                 .font(.caption.bold())
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 6)
@@ -114,7 +121,7 @@ struct BattleView: View {
                         Button {
                             store.returnToPreparation()
                         } label: {
-                            Text("編成へ")
+                            Text(s.t("Roster", "編成へ"))
                                 .font(.caption.bold())
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 6)
@@ -130,34 +137,36 @@ struct BattleView: View {
         }
     }
 
-    // MARK: - Top HUD
-
-    private func battleTopHUD(engine: SimulationEngine) -> some View {
+    private func battleTopHUD(engine: SimulationEngine, strings s: AppStrings) -> some View {
         let pAlive = engine.units.filter { $0.faction == .player }.map(\.aliveSoldiers).reduce(0, +)
         let eAlive = engine.units.filter { $0.faction == .enemy }.map(\.aliveSoldiers).reduce(0, +)
 
-        return HStack(spacing: 10) {
-            // 時刻と天候
+        return HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 1) {
-                Text(GameStore.formatClock(minuteFromMidnight: engine.currentMinuteFromMidnight))
-                    .font(.subheadline.monospacedDigit().bold())
-                Text("\(GameStore.weatherLabel(engine.currentWeather.kind)) / 視界\(Int(engine.currentWeather.visibilityMeters))m")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                HStack(spacing: 4) {
+                    Text(GameStore.formatClock(minuteFromMidnight: engine.currentMinuteFromMidnight))
+                        .font(.caption.monospacedDigit().bold())
+                        .foregroundStyle(.white)
+                    Text(s.speedScaleDescription(store.speedMultiplier))
+                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                        .foregroundStyle(.orange)
+                }
+                Text("\(s.weatherName(engine.currentWeather.kind)) · \(Int(engine.currentWeather.visibilityMeters))m")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.white.opacity(0.78))
             }
 
-            Divider().frame(height: 24)
+            Divider().background(.white.opacity(0.3)).frame(height: 22)
 
-            // 兵数バー
             VStack(alignment: .leading, spacing: 2) {
                 HStack {
-                    Text("自 \(pAlive)")
-                        .foregroundStyle(.blue)
+                    Text("\(s.t("F", "自")) \(pAlive)")
+                        .foregroundStyle(.cyan)
                     Spacer()
-                    Text("敵 \(store.showGodViewInBattleDebug ? "\(eAlive)" : "約\(Int((Double(eAlive)/100.0).rounded())*100)")")
+                    Text("\(s.t("E", "敵")) \(store.showGodViewInBattleDebug ? "\(eAlive)" : "~\(Int((Double(eAlive)/100.0).rounded())*100)")")
                         .foregroundStyle(.red)
                 }
-                .font(.caption2.monospacedDigit().bold())
+                .font(.system(size: 10, weight: .bold, design: .monospaced))
                 GeometryReader { g in
                     let total = max(1, pAlive + eAlive)
                     HStack(spacing: 0) {
@@ -166,68 +175,79 @@ struct BattleView: View {
                     }
                     .clipShape(Capsule())
                 }
-                .frame(height: 6)
+                .frame(height: 5)
             }
-            .frame(width: 120)
+            .frame(width: 102)
 
-            Spacer()
+            Spacer(minLength: 4)
 
-            // 一時停止・倍速
-            HStack(spacing: 4) {
+            HStack(spacing: 3) {
                 Button {
                     store.togglePause()
                 } label: {
                     Image(systemName: store.isPaused ? "play.fill" : "pause.fill")
-                        .font(.caption.bold())
-                        .frame(width: 28, height: 26)
+                        .font(.caption2.bold())
+                        .frame(width: 26, height: 24)
                         .background(Color.orange, in: RoundedRectangle(cornerRadius: 6))
                         .foregroundStyle(.black)
                 }
 
-                ForEach([1, 2, 5, 10], id: \.self) { mult in
+                ForEach([1, 2, 4, 8, 16], id: \.self) { mult in
                     Button {
                         store.setSpeed(mult)
                     } label: {
                         Text("\(mult)x")
-                            .font(.caption2.monospacedDigit().bold())
-                            .padding(.horizontal, 6)
+                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .foregroundStyle(store.speedMultiplier == mult ? .black : .white)
+                            .padding(.horizontal, 5)
                             .padding(.vertical, 5)
-                            .background(store.speedMultiplier == mult ? Color.primary.opacity(0.22) : Color.clear, in: RoundedRectangle(cornerRadius: 5))
+                            .background(store.speedMultiplier == mult ? Color.orange.opacity(0.9) : Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 5))
                     }
                 }
             }
 
-            // 視界確認用切替（通常は戦場の霧ON）
+            // 実寸 / 規模強調 切替ボタン
+            Button {
+                store.unitDisplayScale = (store.unitDisplayScale == .emphasized) ? .realScale : .emphasized
+            } label: {
+                Text(store.unitDisplayScale == .emphasized ? s.t("Scaled", "強調") : s.t("Real", "実寸"))
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 5)
+                    .background(Color.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 5))
+            }
+
+            // 視界確認トグル
             Button {
                 store.showGodViewInBattleDebug.toggle()
             } label: {
                 Image(systemName: store.showGodViewInBattleDebug ? "eye.fill" : "cloud.fog.fill")
-                    .font(.caption)
-                    .padding(6)
-                    .background(store.showGodViewInBattleDebug ? Color.purple.opacity(0.35) : Color.secondary.opacity(0.2), in: RoundedRectangle(cornerRadius: 6))
+                    .font(.caption2)
+                    .foregroundStyle(.white)
+                    .padding(5)
+                    .background(store.showGodViewInBattleDebug ? Color.purple.opacity(0.65) : Color.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 6))
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10))
+        .padding(.horizontal, 9)
+        .padding(.vertical, 5)
+        .background(Color.black.opacity(0.76), in: RoundedRectangle(cornerRadius: 10))
     }
 
-    // MARK: - Orders Panel (抽象コマンド & 使番)
-
-    private func ordersPanel(engine: SimulationEngine) -> some View {
+    private func ordersPanel(engine: SimulationEngine, groupNums: [UUID: Int], strings s: AppStrings) -> some View {
         let playerGroups = engine.groups.filter { $0.faction == .player && !$0.name.contains("本陣") }
         let messengersLeft = engine.availableMessengers[.player] ?? 0
 
         return VStack(spacing: 6) {
             HStack {
-                Label("待機使番: \(messengersLeft)", systemImage: "figure.equestrian.sports")
-                    .font(.caption.bold())
+                Label("\(s.t("Messengers", "使番")): \(messengersLeft)", systemImage: "figure.equestrian.sports")
+                    .font(.caption2.bold())
                     .foregroundStyle(messengersLeft > 0 ? .orange : .red)
                 Spacer()
                 Button {
                     store.isMovingHQMode.toggle()
                 } label: {
-                    Text(store.isMovingHQMode ? "移動中止" : "本陣移動")
+                    Text(store.isMovingHQMode ? s.t("Cancel", "中止") : s.t("Move HQ", "本陣移動"))
                         .font(.caption2.bold())
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
@@ -238,23 +258,33 @@ struct BattleView: View {
             .padding(.horizontal, 8)
 
             ScrollView {
-                VStack(spacing: 8) {
+                VStack(spacing: 7) {
                     ForEach(playerGroups) { group in
                         let isSelected = store.selectedGroupID == group.id
+                        let num = groupNums[group.id]
+                        let members = engine.units.filter { $0.groupID == group.id && !$0.isEliminated }
+
                         VStack(alignment: .leading, spacing: 6) {
                             Button {
                                 store.selectedGroupID = isSelected ? nil : group.id
                             } label: {
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 2) {
+                                HStack(spacing: 6) {
+                                    if let num {
+                                        Text("\(num)")
+                                            .font(.system(size: 10, weight: .black, design: .monospaced))
+                                            .frame(width: 18, height: 18)
+                                            .background(isSelected ? Color.yellow : Color.blue.opacity(0.55), in: Circle())
+                                            .foregroundStyle(isSelected ? .black : .white)
+                                    }
+                                    VStack(alignment: .leading, spacing: 1) {
                                         Text(group.name)
                                             .font(.caption.bold())
-                                        Text(group.isDirectlyLedBySupreme ? "総司令官直轄" : (group.leader?.spec.name ?? "集団長"))
+                                        Text(group.isDirectlyLedBySupreme ? s.t("Dual-Hat (Supreme)", "総司令官が兼任") : (group.leader?.spec.name ?? ""))
                                             .font(.caption2)
                                             .foregroundStyle(.secondary)
                                     }
                                     Spacer()
-                                    Text(GameStore.orderShortLabel(group.currentOrder))
+                                    Text(s.orderLabel(group.currentOrder))
                                         .font(.caption2.bold())
                                         .padding(.horizontal, 6)
                                         .padding(.vertical, 2)
@@ -264,18 +294,24 @@ struct BattleView: View {
                             .buttonStyle(.plain)
 
                             if isSelected {
+                                // 所属部隊の簡易一覧（マップ上の黄色ハイライト部隊と完全一致）
+                                Text(members.map { "\($0.name)(\($0.aliveSoldiers))" }.joined(separator: " / "))
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(.yellow)
+                                    .lineLimit(2)
+
                                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 4) {
-                                    cmdButton("前進攻勢", groupID: group.id, order: .advance(sectorID: nil, stance: .advanceAttack, target: .nearestEnemy))
-                                    cmdButton("守備維持", groupID: group.id, order: .holdLine(sectorID: nil))
-                                    cmdButton("左翼迂回", groupID: group.id, order: .flank(side: .left, target: .exposedFlank))
-                                    cmdButton("右翼迂回", groupID: group.id, order: .flank(side: .right, target: .exposedFlank))
-                                    cmdButton("突撃", groupID: group.id, order: .advance(sectorID: nil, stance: .allOutCharge, target: .nearestEnemy))
-                                    cmdButton("計画後退", groupID: group.id, order: .withdraw)
-                                    cmdButton("再編", groupID: group.id, order: .rally)
+                                    cmdButton(s.t("Advance", "前進攻勢"), groupID: group.id, order: .advance(sectorID: nil, stance: .advanceAttack, target: .nearestEnemy))
+                                    cmdButton(s.t("Hold Line", "守備維持"), groupID: group.id, order: .holdLine(sectorID: nil))
+                                    cmdButton(s.t("Flank Left", "左翼迂回"), groupID: group.id, order: .flank(side: .left, target: .exposedFlank))
+                                    cmdButton(s.t("Flank Right", "右翼迂回"), groupID: group.id, order: .flank(side: .right, target: .exposedFlank))
+                                    cmdButton(s.t("Charge", "突撃"), groupID: group.id, order: .advance(sectorID: nil, stance: .allOutCharge, target: .nearestEnemy))
+                                    cmdButton(s.t("Withdraw", "計画後退"), groupID: group.id, order: .withdraw)
+                                    cmdButton(s.t("Rally", "再編"), groupID: group.id, order: .rally)
                                     Button {
                                         store.dispatchRecon(to: group.id)
                                     } label: {
-                                        Text("使番偵察")
+                                        Text(s.t("Recon", "使番偵察"))
                                             .font(.caption2.bold())
                                             .frame(maxWidth: .infinity)
                                             .padding(.vertical, 5)
@@ -287,6 +323,7 @@ struct BattleView: View {
                         }
                         .padding(8)
                         .background(Color(uiColor: .tertiarySystemBackground), in: RoundedRectangle(cornerRadius: 8))
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(isSelected ? Color.yellow.opacity(0.85) : Color.clear, lineWidth: 1.5))
                     }
                 }
                 .padding(.horizontal, 8)
@@ -306,19 +343,17 @@ struct BattleView: View {
         }
     }
 
-    // MARK: - Unit Detail Panel
-
-    private func unitDetailPanel(engine: SimulationEngine) -> some View {
+    private func unitDetailPanel(engine: SimulationEngine, strings s: AppStrings) -> some View {
         let visibleIDs = store.showGodViewInBattleDebug ? Set(engine.units.map(\.id)) : engine.visibleUnitIDsFromHQ(for: .player)
         return ScrollView {
             if let uid = store.selectedUnitID, let unit = engine.units.first(where: { $0.id == uid }) {
                 let isVisible = visibleIDs.contains(unit.id)
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 7) {
                     HStack {
                         Text(unit.name)
-                            .font(.subheadline.bold())
+                            .font(.caption.bold())
                         Spacer()
-                        Text(unit.faction == .player ? "自軍" : "敵軍")
+                        Text(unit.faction == .player ? s.t("Friendly", "自軍") : s.t("Enemy", "敵軍"))
                             .font(.caption2.bold())
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
@@ -326,27 +361,27 @@ struct BattleView: View {
                     }
 
                     if !isVisible && unit.faction == .enemy {
-                        Text("本陣からの視界外（戦場の霧）です。")
-                            .font(.caption)
+                        Text(s.t("Outside HQ Line of Sight (Fog of War).", "本陣からの視界外（戦場の霧）です。"))
+                            .font(.caption2)
                             .foregroundStyle(.secondary)
                     } else {
-                        detailRow("兵種", unit.archetype.displayName)
-                        detailRow("現在兵数", "\(unit.aliveSoldiers) / \(unit.initialSoldiers) 名")
-                        detailRow("士気 / 状態", "\(Int(unit.morale * 100))% (\(unit.routingState.rawValue))")
-                        detailRow("命令発揮率", "\(Int(unit.commandEfficiency * 100))%")
-                        detailRow("訓練期間", "\(unit.effectiveTrainingMonths) ヶ月")
-                        detailRow("下士官残数", "\(unit.aliveSubOfficerCount) / \(unit.requiredSubOfficerCount)")
-                        detailRow("士官", unit.officer.isAlive ? "健在" : "戦死")
+                        detailRow(s.t("Type", "兵種"), s.archetypeName(unit.archetype))
+                        detailRow(s.t("Strength", "現在兵数"), "\(unit.aliveSoldiers) / \(unit.initialSoldiers)")
+                        detailRow(s.t("Morale", "士気 / 状態"), "\(Int(unit.morale * 100))% (\(s.routingLabel(unit.routingState)))")
+                        detailRow(s.t("Cmd Efficiency", "命令発揮率"), "\(Int(unit.commandEfficiency * 100))%")
+                        detailRow(s.t("Training", "訓練期間"), "\(unit.effectiveTrainingMonths)\(s.t("m", "ヶ月"))")
+                        detailRow(s.t("NCOs", "下士官残数"), "\(unit.aliveSubOfficerCount) / \(unit.requiredSubOfficerCount)")
+                        detailRow(s.t("Officer", "士官"), unit.officer.isAlive ? s.t("Active", "健在") : s.t("KIA", "戦死"))
                         if unit.archetype.rangedWeapon != nil {
-                            detailRow("残弾薬", "\(unit.remainingAmmo)")
+                            detailRow(s.t("Ammo", "残弾薬"), "\(unit.remainingAmmo)")
                         }
-                        detailRow("疲労度", "\(Int(unit.fatigue * 100))%")
+                        detailRow(s.t("Fatigue", "疲労度"), "\(Int(unit.fatigue * 100))%")
                     }
                 }
                 .padding(10)
             } else {
-                Text("マップ上の部隊をタップして詳細を表示")
-                    .font(.caption)
+                Text(s.t("Tap any unit on map to inspect.", "マップ上の部隊をタップして詳細を表示"))
+                    .font(.caption2)
                     .foregroundStyle(.secondary)
                     .padding(12)
             }
@@ -363,18 +398,16 @@ struct BattleView: View {
         .overlay(alignment: .bottom) { Divider() }
     }
 
-    // MARK: - Logs Panel
-
-    private func logsPanel(engine: SimulationEngine) -> some View {
+    private func logsPanel(engine: SimulationEngine, strings s: AppStrings) -> some View {
         let filtered = engine.events.filter { store.showGodViewInBattleDebug || $0.visibleToPlayerAtTime }.reversed()
         return ScrollView {
-            LazyVStack(alignment: .leading, spacing: 6) {
+            LazyVStack(alignment: .leading, spacing: 5) {
                 ForEach(Array(filtered.prefix(40))) { ev in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(GameStore.formatClock(minuteFromMidnight: ev.minuteFromMidnight))
                             .font(.caption2.monospacedDigit())
                             .foregroundStyle(.secondary)
-                        Text(ev.summary)
+                        Text(s.formatEvent(ev, units: engine.units))
                             .font(.caption2)
                     }
                     .padding(6)
@@ -383,14 +416,6 @@ struct BattleView: View {
                 }
             }
             .padding(.horizontal, 8)
-        }
-    }
-
-    private func outcomeTitle(_ outcome: BattleOutcome) -> String {
-        switch outcome.winner {
-        case .player: return "勝利！（\(outcome.reason.rawValue)）"
-        case .enemy:  return "敗北（\(outcome.reason.rawValue)）"
-        case nil:     return "引き分け（\(outcome.reason.rawValue)）"
         }
     }
 }

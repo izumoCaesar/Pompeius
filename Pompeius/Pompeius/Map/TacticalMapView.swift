@@ -4,7 +4,7 @@ import SpriteKit
 import SwiftUI
 import UIKit
 
-/// SpriteKit 上で古地図・戦場の霧・部隊コマ（向き・動的正面幅・兵数・士気）・使番を描画するシーン
+/// SpriteKit 上で古地図・戦場の霧・部隊コマ（実寸 / 規模強調切替・選択軍団ハイライト・軍団番号バッジ）・使番を描画するシーン
 final class TacticalMapScene: SKScene {
     private let mapData: BattlefieldMapData
     private let worldScale: CGFloat = 0.40 // 3000m -> 1200pt
@@ -12,9 +12,10 @@ final class TacticalMapScene: SKScene {
     private let cameraNode = SKCameraNode()
     private let mapSpriteNode = SKSpriteNode()
     private let fogSpriteNode = SKSpriteNode()
+    private let groupHighlightLayer = SKNode()
     private let unitsLayer = SKNode()
     private let messengersLayer = SKNode()
-    private let selectionRing = SKShapeNode(circleOfRadius: 24)
+    private let selectionRing = SKShapeNode(circleOfRadius: 26)
 
     private var lastFogObserverCell: Int = -1
     private var lastFogVisibility: Double = -1
@@ -43,7 +44,6 @@ final class TacticalMapScene: SKScene {
     }
 
     private func setupScene() {
-        // 1. 古地図ベーステクスチャ
         let parchmentImage = MapTextureRenderer.renderParchmentMap(map: mapData, pixelsPerCell: 6)
         let mapTexture = SKTexture(image: parchmentImage)
         mapTexture.filteringMode = .linear
@@ -53,45 +53,42 @@ final class TacticalMapScene: SKScene {
         mapSpriteNode.zPosition = 0
         addChild(mapSpriteNode)
 
-        // セクターラベル
         for sector in mapData.sectors {
             let lbl = SKLabelNode(text: sector.name)
             lbl.fontName = "HiraginoSans-W6"
             lbl.fontSize = 13
-            lbl.fontColor = UIColor(red: 0.30, green: 0.24, blue: 0.16, alpha: 0.65)
+            lbl.fontColor = UIColor(red: 0.28, green: 0.22, blue: 0.14, alpha: 0.62)
             lbl.position = toScene(sector.center)
             lbl.zPosition = 2
             addChild(lbl)
         }
 
-        // 2. 戦場の霧レイヤー
         fogSpriteNode.size = size
         fogSpriteNode.position = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
         fogSpriteNode.zPosition = 5
         addChild(fogSpriteNode)
 
-        // 3. 部隊・伝令・選択リング
+        groupHighlightLayer.zPosition = 8
+        addChild(groupHighlightLayer)
+
         unitsLayer.zPosition = 10
         addChild(unitsLayer)
 
         messengersLayer.zPosition = 14
         addChild(messengersLayer)
 
-        selectionRing.strokeColor = UIColor.systemYellow
+        selectionRing.strokeColor = UIColor.systemCyan
         selectionRing.lineWidth = 2.5
         selectionRing.fillColor = .clear
-        selectionRing.zPosition = 12
+        selectionRing.zPosition = 13
         selectionRing.isHidden = true
         addChild(selectionRing)
 
-        // 4. カメラ初期設定（マップ全体が見渡せる位置・倍率）
         camera = cameraNode
         cameraNode.position = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
-        cameraNode.setScale(1.15)
+        cameraNode.setScale(1.12)
         addChild(cameraNode)
     }
-
-    // MARK: - Coordinate Conversion (Core: Y下向き -> SpriteKit: Y上向き)
 
     func toScene(_ worldPos: Vec2) -> CGPoint {
         CGPoint(
@@ -112,8 +109,12 @@ final class TacticalMapScene: SKScene {
     func syncLiveBattle(
         engine: SimulationEngine,
         selectedUnitID: UUID?,
+        selectedGroupID: UUID?,
+        groupNumbers: [UUID: Int],
+        unitDisplayScale: UnitDisplayScale,
         godView: Bool
     ) {
+        groupHighlightLayer.removeAllChildren()
         unitsLayer.removeAllChildren()
         messengersLayer.removeAllChildren()
         renderedUnitPositions.removeAll(keepingCapacity: true)
@@ -122,7 +123,6 @@ final class TacticalMapScene: SKScene {
         let visibleIDs = godView ? Set(engine.units.map(\.id)) : engine.visibleUnitIDsFromHQ(for: .player)
         let intelCache = engine.intelligenceCache[.player] ?? [:]
 
-        // 戦場の霧テクスチャ更新（本陣位置または視界が変わった時だけ再生成して高速維持）
         if godView {
             fogSpriteNode.isHidden = true
         } else {
@@ -141,12 +141,15 @@ final class TacticalMapScene: SKScene {
             }
         }
 
-        // 部隊コマ描画
+        // 選択中の軍団に属するユニットを線で軽く結び＆ハロー発光させる
+        var highlightedPoints: [CGPoint] = []
+
         for unit in engine.units where !unit.isEliminated {
             let isVisible = visibleIDs.contains(unit.id)
+            let isGroupHighlighted = (selectedGroupID != nil && unit.groupID == selectedGroupID && unit.faction == .player)
+            let groupNum = unit.faction == .player ? groupNumbers[unit.groupID] : nil
 
             if !isVisible && unit.faction == .enemy {
-                // 視界外の敵は非表示（使番偵察報告があれば過去ゴースト表示）
                 if let intel = intelCache[unit.id] {
                     drawUnitMarker(
                         id: unit.id,
@@ -156,64 +159,94 @@ final class TacticalMapScene: SKScene {
                         category: unit.archetype.category,
                         soldiers: intel.reportedSoldiers,
                         frontageMeters: unit.frontageMeters,
-                        morale: intel.reportedMorale,
                         routingState: intel.reportedRoutingState,
                         isHQ: unit.containsSupremeCommander,
                         isEngaged: false,
                         isStaleIntel: true,
                         staleMinute: intel.minuteFromMidnight,
-                        exactNumbers: false
+                        exactNumbers: false,
+                        groupNumber: nil,
+                        isGroupHighlighted: false,
+                        displayScale: unitDisplayScale
                     )
                 }
                 continue
             }
 
+            let drawPos: Vec2
+            let drawFacing: Double
+            let drawSoldiers: Int
+            let drawRouting: RoutingState
+            let isStale: Bool
+            let staleMinute: Int?
+
             if !isVisible && unit.faction == .player {
-                // 視界外の味方は最新伝令スナップショットまたは薄い推定位置で表示
                 let intel = intelCache[unit.id]
-                drawUnitMarker(
-                    id: unit.id,
-                    pos: intel?.reportedPosition ?? unit.position,
-                    facing: intel?.reportedFacingRadians ?? unit.facingRadians,
-                    faction: .player,
-                    category: unit.archetype.category,
-                    soldiers: intel?.reportedSoldiers ?? unit.aliveSoldiers,
-                    frontageMeters: unit.frontageMeters,
-                    morale: intel?.reportedMorale ?? unit.morale,
-                    routingState: intel?.reportedRoutingState ?? unit.routingState,
-                    isHQ: unit.containsSupremeCommander,
-                    isEngaged: false,
-                    isStaleIntel: true,
-                    staleMinute: intel?.minuteFromMidnight,
-                    exactNumbers: false
-                )
-                continue
+                drawPos = intel?.reportedPosition ?? unit.position
+                drawFacing = intel?.reportedFacingRadians ?? unit.facingRadians
+                drawSoldiers = intel?.reportedSoldiers ?? unit.aliveSoldiers
+                drawRouting = intel?.reportedRoutingState ?? unit.routingState
+                isStale = true
+                staleMinute = intel?.minuteFromMidnight
+            } else {
+                drawPos = unit.position
+                drawFacing = unit.facingRadians
+                drawSoldiers = unit.aliveSoldiers
+                drawRouting = unit.routingState
+                isStale = false
+                staleMinute = nil
+            }
+
+            if isGroupHighlighted {
+                let pt = toScene(drawPos)
+                highlightedPoints.append(pt)
+                let halo = SKShapeNode(circleOfRadius: 30)
+                halo.fillColor = UIColor.systemYellow.withAlphaComponent(0.22)
+                halo.strokeColor = UIColor.systemYellow
+                halo.lineWidth = 2.6
+                halo.position = pt
+                groupHighlightLayer.addChild(halo)
             }
 
             drawUnitMarker(
                 id: unit.id,
-                pos: unit.position,
-                facing: unit.facingRadians,
+                pos: drawPos,
+                facing: drawFacing,
                 faction: unit.faction,
                 category: unit.archetype.category,
-                soldiers: unit.aliveSoldiers,
+                soldiers: drawSoldiers,
                 frontageMeters: unit.frontageMeters,
-                morale: unit.morale,
-                routingState: unit.routingState,
+                routingState: drawRouting,
                 isHQ: unit.containsSupremeCommander,
-                isEngaged: unit.isEngaged,
-                isStaleIntel: false,
-                staleMinute: nil,
-                exactNumbers: godView || unit.containsSupremeCommander
+                isEngaged: !isStale && unit.isEngaged,
+                isStaleIntel: isStale,
+                staleMinute: staleMinute,
+                exactNumbers: godView || unit.containsSupremeCommander,
+                groupNumber: groupNum,
+                isGroupHighlighted: isGroupHighlighted,
+                displayScale: unitDisplayScale
             )
 
             if unit.id == selectedUnitID {
-                selectionRing.position = toScene(unit.position)
+                selectionRing.position = toScene(drawPos)
                 selectionRing.isHidden = false
             }
         }
 
-        // 飛行中の使番（伝令）を描画
+        // 選択軍団の所属部隊同士を薄い破線コネクタで接続（一目で「この軍団だ」と視認可能）
+        if highlightedPoints.count >= 2 {
+            let linePath = CGMutablePath()
+            linePath.move(to: highlightedPoints[0])
+            for pt in highlightedPoints.dropFirst() {
+                linePath.addLine(to: pt)
+            }
+            let dashed = linePath.copy(dashingWithPhase: 0, lengths: [6, 5])
+            let connector = SKShapeNode(path: dashed)
+            connector.strokeColor = UIColor.systemYellow.withAlphaComponent(0.75)
+            connector.lineWidth = 2.0
+            groupHighlightLayer.addChild(connector)
+        }
+
         for msg in engine.messengers where godView || msg.faction == .player {
             let dot = SKShapeNode(circleOfRadius: 4.5)
             dot.fillColor = msg.faction == .player ? UIColor.systemYellow : UIColor.systemPink
@@ -228,16 +261,18 @@ final class TacticalMapScene: SKScene {
 
     func syncReviewSnapshot(
         snapshot: TickSnapshot,
-        unitMeta: [UUID: (category: UnitCategory, isHQ: Bool)]
+        unitMeta: [UUID: (category: UnitCategory, isHQ: Bool, groupNumber: Int?)],
+        unitDisplayScale: UnitDisplayScale
     ) {
         fogSpriteNode.isHidden = true
+        groupHighlightLayer.removeAllChildren()
         unitsLayer.removeAllChildren()
         messengersLayer.removeAllChildren()
         renderedUnitPositions.removeAll(keepingCapacity: true)
         selectionRing.isHidden = true
 
         for u in snapshot.units where u.aliveSoldiers > 0 {
-            let meta = unitMeta[u.unitID] ?? (.heavyInfantry, false)
+            let meta = unitMeta[u.unitID] ?? (.heavyInfantry, false, nil)
             let frontage = GeometryMath.clamp(Double(u.aliveSoldiers) * 0.16, min: 22, max: 130)
             drawUnitMarker(
                 id: u.unitID,
@@ -247,18 +282,20 @@ final class TacticalMapScene: SKScene {
                 category: meta.category,
                 soldiers: u.aliveSoldiers,
                 frontageMeters: frontage,
-                morale: u.morale,
                 routingState: u.routingState,
                 isHQ: meta.isHQ,
                 isEngaged: false,
                 isStaleIntel: false,
                 staleMinute: nil,
-                exactNumbers: true
+                exactNumbers: true,
+                groupNumber: meta.groupNumber,
+                isGroupHighlighted: false,
+                displayScale: unitDisplayScale
             )
         }
     }
 
-    // MARK: - Unit Visual Marker
+    // MARK: - Unit Visual Marker（実寸モード vs 相対規模強調＋向き突起モード）
 
     private func drawUnitMarker(
         id: UUID,
@@ -268,72 +305,116 @@ final class TacticalMapScene: SKScene {
         category: UnitCategory,
         soldiers: Int,
         frontageMeters: Double,
-        morale: Double,
         routingState: RoutingState,
         isHQ: Bool,
         isEngaged: Bool,
         isStaleIntel: Bool,
         staleMinute: Int?,
-        exactNumbers: Bool
+        exactNumbers: Bool,
+        groupNumber: Int?,
+        isGroupHighlighted: Bool,
+        displayScale: UnitDisplayScale
     ) {
         let scenePos = toScene(pos)
         renderedUnitPositions.append((id, scenePos))
 
         let container = SKNode()
         container.position = scenePos
-        container.alpha = isStaleIntel ? 0.55 : (routingState == .routed ? 0.65 : 1.0)
+        container.alpha = isStaleIntel ? 0.62 : (routingState == .routed ? 0.65 : 1.0)
 
         let bodyGroup = SKNode()
-        bodyGroup.zRotation = CGFloat(-facing) // CoreのY下向き角をSpriteKitのY上向き角へ反転
+        bodyGroup.zRotation = CGFloat(-facing)
 
         let baseColor: UIColor = isHQ
             ? (faction == .player ? UIColor(red: 0.85, green: 0.60, blue: 0.10, alpha: 1.0) : UIColor(red: 0.65, green: 0.15, blue: 0.25, alpha: 1.0))
             : (faction == .player ? UIColor(red: 0.14, green: 0.42, blue: 0.86, alpha: 1.0) : UIColor(red: 0.80, green: 0.19, blue: 0.19, alpha: 1.0))
 
+        let labelOffsetY: CGFloat
+
         if isHQ {
-            let circle = SKShapeNode(circleOfRadius: 12)
+            let radius: CGFloat = displayScale == .emphasized ? 14.0 : 11.0
+            let circle = SKShapeNode(circleOfRadius: radius)
             circle.fillColor = baseColor
             circle.strokeColor = .white
             circle.lineWidth = 2.0
             bodyGroup.addChild(circle)
+            labelOffsetY = -(radius + 11)
         } else {
-            // 動的正面幅を視覚化（兵数が減ると幅が細くなり側面露出が見える）
-            let blockHeight = max(18.0, CGFloat(frontageMeters) * worldScale * 0.82)
-            let blockWidth: CGFloat = 13.0
-            let rect = SKShapeNode(rectOf: CGSize(width: blockWidth, height: blockHeight), cornerRadius: 2.5)
-            rect.fillColor = isStaleIntel ? baseColor.withAlphaComponent(0.35) : baseColor
-            rect.strokeColor = routingState == .routed ? .systemOrange : (isEngaged ? .systemYellow : .white)
-            rect.lineWidth = isEngaged ? 2.2 : 1.3
-            bodyGroup.addChild(rect)
+            let blockHeight: CGFloat
+            let blockWidth: CGFloat
+            if displayScale == .realScale {
+                // 実寸モード：戦場縮尺（メートル）に忠実な正面幅と薄い縦深
+                blockHeight = max(14.0, CGFloat(frontageMeters) * worldScale * 0.72)
+                blockWidth = 10.5
+            } else {
+                // 規模強調モード：兵数の平方根に比例した分かりやすい相対ブロックサイズ
+                let sizeRatio = CGFloat(sqrt(Double(max(80, soldiers)) / 400.0))
+                blockHeight = max(20.0, min(52.0, 34.0 * sizeRatio))
+                blockWidth = max(13.0, min(26.0, 18.0 * sizeRatio))
+            }
 
-            // 正面（Facing）を示す向き矢印
-            let arrowPath = CGMutablePath()
-            arrowPath.move(to: CGPoint(x: blockWidth * 0.5, y: 0))
-            arrowPath.addLine(to: CGPoint(x: blockWidth * 0.5 + 10, y: 0))
-            arrowPath.addLine(to: CGPoint(x: blockWidth * 0.5 + 5.5, y: 3.5))
-            arrowPath.move(to: CGPoint(x: blockWidth * 0.5 + 10, y: 0))
-            arrowPath.addLine(to: CGPoint(x: blockWidth * 0.5 + 5.5, y: -3.5))
-            let arrow = SKShapeNode(path: arrowPath)
-            arrow.strokeColor = faction == .player ? UIColor(red: 0.72, green: 0.86, blue: 1.0, alpha: 1.0) : UIColor(red: 1.0, green: 0.76, blue: 0.76, alpha: 1.0)
-            arrow.lineWidth = 1.8
-            bodyGroup.addChild(arrow)
+            // 本体＋正面中央の「向き突起」シルエット（手書き案の凹凸型ブロック）
+            let notchW: CGFloat = displayScale == .emphasized ? 6.0 : 4.0
+            let notchH: CGFloat = max(7.0, blockHeight * 0.34)
+            let hw = blockWidth * 0.5
+            let hh = blockHeight * 0.5
+            let nh = notchH * 0.5
+
+            let shapePath = CGMutablePath()
+            shapePath.move(to: CGPoint(x: -hw, y: -hh))
+            shapePath.addLine(to: CGPoint(x: hw, y: -hh))
+            shapePath.addLine(to: CGPoint(x: hw, y: -nh))
+            shapePath.addLine(to: CGPoint(x: hw + notchW, y: -nh))
+            shapePath.addLine(to: CGPoint(x: hw + notchW, y: nh))
+            shapePath.addLine(to: CGPoint(x: hw, y: nh))
+            shapePath.addLine(to: CGPoint(x: hw, y: hh))
+            shapePath.addLine(to: CGPoint(x: -hw, y: hh))
+            shapePath.closeSubpath()
+
+            let body = SKShapeNode(path: shapePath)
+            body.fillColor = isStaleIntel ? baseColor.withAlphaComponent(0.38) : baseColor
+            body.strokeColor = isGroupHighlighted ? .systemYellow : (routingState == .routed ? .systemOrange : (isEngaged ? .systemYellow : .white))
+            body.lineWidth = (isGroupHighlighted || isEngaged) ? 2.4 : 1.4
+            bodyGroup.addChild(body)
+
+            labelOffsetY = -(max(hh, hw) + 12)
         }
         container.addChild(bodyGroup)
 
         // 兵種アイコン略称
         let glyph = SKLabelNode(text: isHQ ? "本" : shortCategoryGlyph(category))
         glyph.fontName = "HiraginoSans-W6"
-        glyph.fontSize = 9.5
+        glyph.fontSize = displayScale == .emphasized ? 10.5 : 9.0
         glyph.fontColor = .white
         glyph.verticalAlignmentMode = .center
         glyph.horizontalAlignmentMode = .center
         container.addChild(glyph)
 
+        // 所属軍団番号バッジ（①②③）
+        if let num = groupNumber {
+            let badgePos = CGPoint(x: -14, y: 14)
+            let circle = SKShapeNode(circleOfRadius: 7.5)
+            circle.fillColor = isGroupHighlighted ? UIColor.systemYellow : UIColor(red: 0.10, green: 0.14, blue: 0.24, alpha: 0.92)
+            circle.strokeColor = isGroupHighlighted ? .black : .white
+            circle.lineWidth = 1.2
+            circle.position = badgePos
+            container.addChild(circle)
+
+            let numLabel = SKLabelNode(text: "\(num)")
+            numLabel.fontName = "Menlo-Bold"
+            numLabel.fontSize = 9.5
+            numLabel.fontColor = isGroupHighlighted ? .black : .white
+            numLabel.verticalAlignmentMode = .center
+            numLabel.horizontalAlignmentMode = .center
+            numLabel.position = badgePos
+            container.addChild(numLabel)
+        }
+
         // 兵数＆状態ラベル
-        let displaySoldiers = exactNumbers ? "\(soldiers)" : "約\(max(50, Int((Double(soldiers) / 50.0).rounded()) * 50))"
+        let displaySoldiers = exactNumbers ? "\(soldiers)" : "~\(max(50, Int((Double(soldiers) / 50.0).rounded()) * 50))"
         let suffix: String
         if routingState == .routed {
-            suffix = " 潰走"
+            suffix = " !"
         } else if let m = staleMinute {
             suffix = " (\(GameStore.formatClock(minuteFromMidnight: m)))"
         } else if isStaleIntel {
@@ -347,11 +428,11 @@ final class TacticalMapScene: SKScene {
         badgeLabel.fontSize = 9.5
         badgeLabel.fontColor = routingState == .routed ? .systemOrange : .white
         badgeLabel.verticalAlignmentMode = .center
-        badgeLabel.position = CGPoint(x: 0, y: -21)
+        badgeLabel.position = CGPoint(x: 0, y: labelOffsetY)
 
-        let bgWidth = max(30, badgeLabel.frame.width + 8)
+        let bgWidth = max(28, badgeLabel.frame.width + 8)
         let bg = SKShapeNode(rectOf: CGSize(width: bgWidth, height: 13), cornerRadius: 3)
-        bg.fillColor = UIColor.black.withAlphaComponent(0.68)
+        bg.fillColor = UIColor.black.withAlphaComponent(0.74)
         bg.strokeColor = .clear
         bg.position = badgeLabel.position
         container.addChild(bg)
@@ -370,8 +451,6 @@ final class TacticalMapScene: SKScene {
         case .heavyCavalry:  return "重騎"
         }
     }
-
-    // MARK: - Camera Pan / Zoom / Tap Handling
 
     func panCamera(translation: CGPoint) {
         let scale = cameraNode.xScale
@@ -412,11 +491,14 @@ struct TacticalMapView: UIViewRepresentable {
     let mapData: BattlefieldMapData
     let liveEngine: SimulationEngine?
     let selectedUnitID: UUID?
+    let selectedGroupID: UUID?
+    let groupNumbers: [UUID: Int]
+    let unitDisplayScale: UnitDisplayScale
     let godView: Bool
     let isHQMoveMode: Bool
     let tickVersion: Int
     let reviewSnapshot: TickSnapshot?
-    let reviewUnitMeta: [UUID: (category: UnitCategory, isHQ: Bool)]
+    let reviewUnitMeta: [UUID: (category: UnitCategory, isHQ: Bool, groupNumber: Int?)]
     var onUnitTapped: ((UUID) -> Void)?
     var onMapTappedForHQMove: ((Vec2) -> Void)?
 
@@ -452,9 +534,16 @@ struct TacticalMapView: UIViewRepresentable {
         scene.onMapTappedForHQMove = onMapTappedForHQMove
 
         if let snapshot = reviewSnapshot {
-            scene.syncReviewSnapshot(snapshot: snapshot, unitMeta: reviewUnitMeta)
+            scene.syncReviewSnapshot(snapshot: snapshot, unitMeta: reviewUnitMeta, unitDisplayScale: unitDisplayScale)
         } else if let engine = liveEngine {
-            scene.syncLiveBattle(engine: engine, selectedUnitID: selectedUnitID, godView: godView)
+            scene.syncLiveBattle(
+                engine: engine,
+                selectedUnitID: selectedUnitID,
+                selectedGroupID: selectedGroupID,
+                groupNumbers: groupNumbers,
+                unitDisplayScale: unitDisplayScale,
+                godView: godView
+            )
         }
     }
 

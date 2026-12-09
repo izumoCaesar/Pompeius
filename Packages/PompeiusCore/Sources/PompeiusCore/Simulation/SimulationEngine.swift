@@ -350,8 +350,8 @@ public struct SimulationEngine: Sendable {
             }
         }
 
-        // 6. 感想戦スナップショット記録（1分ごと = 4 Tickごと）
-        if currentTick % Self.ticksPerMinute == 0 {
+        // 6. 感想戦スナップショット記録（30秒ごと = 2 Tickごと：0.5倍速リプレイでも滑らかに表示）
+        if currentTick % 2 == 0 {
             snapshots.append(makeTickSnapshot())
         }
 

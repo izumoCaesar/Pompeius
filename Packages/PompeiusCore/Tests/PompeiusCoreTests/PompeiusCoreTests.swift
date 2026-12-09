@@ -386,7 +386,7 @@ final class PompeiusCoreTests: XCTestCase {
         var frontCavLosses = 0
         for seed in 1...40 {
             var engine = SimulationEngine(scenario: frontScenario, seed: UInt64(seed))
-            for _ in 0..<40 {
+            for _ in 0..<90 {
                 engine.step()
                 if engine.isFinished { break }
             }
