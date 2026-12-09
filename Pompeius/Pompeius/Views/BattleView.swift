@@ -53,6 +53,36 @@ struct BattleView: View {
                                 .foregroundStyle(.black)
                                 .padding(.bottom, 12)
                         }
+                    } else if engine.outcome == nil && engine.playerBattlePhase == .standoff {
+                        // 対陣待機フェーズ：天候や敵の動きを見極め、好きなタイミングで開戦合図（ラッパ／法螺貝）を鳴らす
+                        VStack {
+                            Spacer()
+                            HStack(spacing: 12) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(s.t("STANDOFF — HOLDING INITIAL POSITIONS", "対陣待機中 — 初期陣地で迎撃待機"))
+                                        .font(.caption2.weight(.black))
+                                        .foregroundStyle(.orange)
+                                    Text(s.t("Watch the Sun Clock & weather, then signal all corps to execute your battle plan.", "太陽時計と天候の変化を見ながら、好機で開戦合図を鳴らしてください"))
+                                        .font(.system(size: 10))
+                                        .foregroundStyle(.white.opacity(0.85))
+                                }
+                                Button {
+                                    store.soundBattleSignal()
+                                } label: {
+                                    Label(s.signalButtonTitle(engine.scenario.eraCatalog.battleSignal), systemImage: "megaphone.fill")
+                                        .font(.caption.weight(.black))
+                                        .padding(.horizontal, 14)
+                                        .padding(.vertical, 9)
+                                        .background(Color.orange, in: RoundedRectangle(cornerRadius: 9))
+                                        .foregroundStyle(.black)
+                                }
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(Color.black.opacity(0.84), in: RoundedRectangle(cornerRadius: 12))
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.orange.opacity(0.85), lineWidth: 1.5))
+                            .padding(.bottom, 10)
+                        }
                     }
 
                     if let outcome = engine.outcome {
@@ -142,23 +172,21 @@ struct BattleView: View {
         let eAlive = engine.units.filter { $0.faction == .enemy }.map(\.aliveSoldiers).reduce(0, +)
 
         return HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 4) {
-                    Text(GameStore.formatClock(minuteFromMidnight: engine.currentMinuteFromMidnight))
-                        .font(.caption.monospacedDigit().bold())
-                        .foregroundStyle(.white)
-                    Text(s.speedScaleDescription(store.speedMultiplier))
-                        .font(.system(size: 9, weight: .bold, design: .monospaced))
-                        .foregroundStyle(.orange)
-                }
-                Text("\(s.weatherName(engine.currentWeather.kind)) · \(Int(engine.currentWeather.visibilityMeters))m")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.white.opacity(0.78))
-            }
+            // 天候予報色分け付きの半円「太陽アーク時計（Sun-Arc Dial）」
+            SunClockDialView(
+                dayStartMinute: engine.scenario.dayStartMinute,
+                sunsetMinute: engine.scenario.sunsetMinute,
+                currentMinute: engine.currentMinuteFromMidnight,
+                weatherTimeline: engine.scenario.weatherTimeline,
+                speedLabel: s.speedScaleDescription(store.speedMultiplier)
+            )
 
-            Divider().background(.white.opacity(0.3)).frame(height: 22)
+            Divider().background(.white.opacity(0.3)).frame(height: 28)
 
             VStack(alignment: .leading, spacing: 2) {
+                Text("\(s.weatherName(engine.currentWeather.kind)) · \(Int(engine.currentWeather.visibilityMeters))m")
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.82))
                 HStack {
                     Text("\(s.t("F", "自")) \(pAlive)")
                         .foregroundStyle(.cyan)
@@ -177,7 +205,7 @@ struct BattleView: View {
                 }
                 .frame(height: 5)
             }
-            .frame(width: 102)
+            .frame(width: 112)
 
             Spacer(minLength: 4)
 

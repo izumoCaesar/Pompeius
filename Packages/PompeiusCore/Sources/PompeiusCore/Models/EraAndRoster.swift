@@ -149,11 +149,19 @@ public struct EraRankLabels: Codable, Equatable, Sendable {
     )
 }
 
+/// 時代ごとの開戦合図（全軍一斉作戦発動のシグナル）
+public enum EraSignalKind: String, Codable, Hashable, Sendable {
+    case tuba     // 古代ローマ：軍用ラッパ（トゥバ）
+    case horagai  // 戦国日本：法螺貝
+    case horn     // 中世欧州：戦角笛
+}
+
 /// 時代別の兵種カタログと編成コスト表
 public struct EraRosterCatalog: Codable, Equatable, Sendable, Identifiable {
     public let id: String
     public let eraName: String
     public let rankLabels: EraRankLabels
+    public let battleSignal: EraSignalKind
     public let archetypes: [UnitArchetype]
     public let trainingCostPerMonthPer100Soldiers: Double
     public let messengerCost: Int
@@ -162,6 +170,7 @@ public struct EraRosterCatalog: Codable, Equatable, Sendable, Identifiable {
         id: String,
         eraName: String,
         rankLabels: EraRankLabels,
+        battleSignal: EraSignalKind = .tuba,
         archetypes: [UnitArchetype],
         trainingCostPerMonthPer100Soldiers: Double = 4.0,
         messengerCost: Int = 25
@@ -169,6 +178,7 @@ public struct EraRosterCatalog: Codable, Equatable, Sendable, Identifiable {
         self.id = id
         self.eraName = eraName
         self.rankLabels = rankLabels
+        self.battleSignal = battleSignal
         self.archetypes = archetypes
         self.trainingCostPerMonthPer100Soldiers = trainingCostPerMonthPer100Soldiers
         self.messengerCost = messengerCost

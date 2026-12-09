@@ -44,14 +44,33 @@ struct AppStrings {
         isEN ? en : ja
     }
 
-    // MARK: - Navigation & Steps
-    var step1Title: String { t("1. Map & Formation", "1. 戦場・陣形") }
-    var step2Title: String { t("2. Army Roster", "2. 軍団編成") }
-    var step3Title: String { t("3. Briefing", "3. 最終確認") }
+    // MARK: - Navigation & Steps (5-Step Coffee-Table War Council)
+    var step1Title: String { t("1. Intel", "1. 戦場・偵察") }
+    var step2Title: String { t("2. Forces", "2. 軍備・予算") }
+    var step3Title: String { t("3. Command", "3. 軍団・将官") }
+    var step4Title: String { t("4. Deploy", "4. 布陣・作戦") }
+    var step5Title: String { t("5. Brief", "5. 最終確認") }
     var nextLabel: String { t("Next →", "次へ →") }
-    var startBattleShort: String { t("Battle ⚔", "開戦 ⚔") }
-    var startBattleFull: String { t("START BATTLE", "この編成で開戦（出撃）") }
+    var startBattleShort: String { t("Deploy ⚔", "布陣へ ⚔") }
+    var startBattleFull: String { t("TAKE THE FIELD (STANDOFF)", "戦場へ布陣（対陣開始）") }
     var overBudgetLabel: String { t("OVER BUDGET", "予算超過のため出撃不可") }
+    var missingLeaderLabel: String { t("CORPS LEADER MISSING", "軍団長不在のため出撃不可") }
+
+    func signalButtonTitle(_ kind: EraSignalKind) -> String {
+        switch kind {
+        case .tuba:    return t("SOUND TUBA — LAUNCH BATTLE PLAN", "軍用ラッパを吹く（全軍作戦開始）")
+        case .horagai: return t("BLOW CONCH — LAUNCH BATTLE PLAN", "法螺貝を鳴らす（全軍作戦開始）")
+        case .horn:    return t("SOUND WAR HORN — LAUNCH BATTLE PLAN", "戦角笛を吹く（全軍作戦開始）")
+        }
+    }
+
+    func signalShortName(_ kind: EraSignalKind) -> String {
+        switch kind {
+        case .tuba:    return t("Tuba", "軍用ラッパ")
+        case .horagai: return t("Conch Shell", "法螺貝")
+        case .horn:    return t("War Horn", "戦角笛")
+        }
+    }
 
     // MARK: - Scenario / Catalog / Formation / Weather / Order Localization
 
@@ -210,7 +229,9 @@ struct AppStrings {
 
         switch ev.kind {
         case .battleStarted:
-            return "Battle commenced."
+            return "Armies deployed in standoff."
+        case .battleSignalSounded:
+            return "Battle signal sounded! All corps launching pre-planned orders."
         case .orderDispatched:
             return "Messenger dispatched from HQ."
         case .orderExecuted:

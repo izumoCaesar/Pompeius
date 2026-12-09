@@ -22,6 +22,35 @@ public struct VictoryRuleSet: Codable, Equatable, Sendable {
     }
 }
 
+/// 戦場到着の主導権（敵が先に布陣済みか、自軍が先着して地形を選べるか）
+public enum DeploymentInitiative: String, Codable, Hashable, Sendable {
+    case enemyDeployedFirst  // 敵布陣が見えた上で自軍の対策を練る
+    case playerDeployedFirst // 自軍が先に地形を押さえる（敵初期配置は開戦まで不明）
+}
+
+/// 開戦前に総司令官へ届く「ざっくりした敵戦力の偵察報告」
+public struct EnemyReconReport: Codable, Equatable, Sendable {
+    public let estimatedMinSoldiers: Int
+    public let estimatedMaxSoldiers: Int
+    public let observedCategories: [UnitCategory]
+    public let intelNoteJA: String
+    public let intelNoteEN: String
+
+    public init(
+        estimatedMinSoldiers: Int,
+        estimatedMaxSoldiers: Int,
+        observedCategories: [UnitCategory],
+        intelNoteJA: String,
+        intelNoteEN: String
+    ) {
+        self.estimatedMinSoldiers = estimatedMinSoldiers
+        self.estimatedMaxSoldiers = estimatedMaxSoldiers
+        self.observedCategories = observedCategories
+        self.intelNoteJA = intelNoteJA
+        self.intelNoteEN = intelNoteEN
+    }
+}
+
 /// 時代・戦場ごとに差し替えるシナリオパッケージ本体
 public struct ScenarioPackage: Codable, Equatable, Sendable, Identifiable {
     public let id: String
@@ -33,6 +62,10 @@ public struct ScenarioPackage: Codable, Equatable, Sendable, Identifiable {
     public let dayStartMinute: Int
     public let sunsetMinute: Int
     public let victoryRules: VictoryRuleSet
+    public let deploymentInitiative: DeploymentInitiative
+    public let enemyReconReport: EnemyReconReport?
+    /// 自軍が保有する「支配下の将官（軍団長候補）ロスター」
+    public let availableGroupLeaders: [CommanderSpec]
     public let enemyPreset: ArmyBuildPlan
     public let recommendedPlayerPreset: ArmyBuildPlan
     /// 疲労の影響係数（MVP初期は 0.0 で無効化、Phase 2 で 0.30 等へ有効化可能）
@@ -48,6 +81,9 @@ public struct ScenarioPackage: Codable, Equatable, Sendable, Identifiable {
         dayStartMinute: Int = 540, // 09:00
         sunsetMinute: Int = 1080,  // 18:00
         victoryRules: VictoryRuleSet = VictoryRuleSet(),
+        deploymentInitiative: DeploymentInitiative = .enemyDeployedFirst,
+        enemyReconReport: EnemyReconReport? = nil,
+        availableGroupLeaders: [CommanderSpec] = [],
         enemyPreset: ArmyBuildPlan,
         recommendedPlayerPreset: ArmyBuildPlan,
         fatigueImpactScale: Double = 0.0
@@ -61,6 +97,9 @@ public struct ScenarioPackage: Codable, Equatable, Sendable, Identifiable {
         self.dayStartMinute = dayStartMinute
         self.sunsetMinute = sunsetMinute
         self.victoryRules = victoryRules
+        self.deploymentInitiative = deploymentInitiative
+        self.enemyReconReport = enemyReconReport
+        self.availableGroupLeaders = availableGroupLeaders
         self.enemyPreset = enemyPreset
         self.recommendedPlayerPreset = recommendedPlayerPreset
         self.fatigueImpactScale = fatigueImpactScale
@@ -144,6 +183,7 @@ public struct IntelligenceSnapshot: Codable, Equatable, Sendable {
 
 public enum BattleEventKind: String, Codable, Hashable, Sendable {
     case battleStarted
+    case battleSignalSounded
     case orderDispatched
     case orderExecuted
     case orderDelayed

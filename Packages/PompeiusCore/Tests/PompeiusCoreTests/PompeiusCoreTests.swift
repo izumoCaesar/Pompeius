@@ -424,4 +424,58 @@ final class PompeiusCoreTests: XCTestCase {
         XCTAssertGreaterThan(cavFrontLossShare, 0.65, "正面迎撃では騎兵側が圧倒的な損耗を受けること")
         XCTAssertGreaterThan(pikeShareWhenFlanked, 0.72, "同じ長槍でも側面を突かれると回頭が遅く重騎兵に大損耗させられること")
     }
+
+    // MARK: - 10. 対陣フェーズ → 開戦合図（ラッパ／法螺貝）の一斉発動検証
+
+    func testStandoffPhaseAndBattleSignalTrigger() {
+        let pUnit = SampleScenarios.makeUnit(name: "待機軍団兵", archetypeID: "roman_legionary", soldiers: 450, trainingMonths: 20, position: Vec2(x: 900, y: 900), facingRadians: 0)
+        let eUnit = SampleScenarios.makeUnit(name: "敵高台隊", archetypeID: "roman_legionary", soldiers: 450, trainingMonths: 20, position: Vec2(x: 2100, y: 900), facingRadians: .pi)
+        let scenario = makeDuelScenario(
+            playerUnits: [pUnit],
+            enemyUnits: [eUnit],
+            playerOrder: .advance(sectorID: nil, stance: .advanceAttack, target: .nearestEnemy),
+            enemyOrder: .holdLine(sectorID: nil),
+            playerDirect: false
+        )
+
+        var engine = SimulationEngine(scenario: scenario, seed: 77, startInStandoff: true)
+        XCTAssertEqual(engine.playerBattlePhase, .standoff)
+        let startPos = engine.units.first(where: { $0.name == "待機軍団兵" })!.position
+        let messengersBefore = engine.availableMessengers[.player]!
+
+        // 対陣中は2分（8 Tick）経っても自軍は初期陣地で待機したまま動かず、時刻だけ進む
+        for _ in 0..<8 { engine.step() }
+        let posAfterWait = engine.units.first(where: { $0.name == "待機軍団兵" })!.position
+        XCTAssertLessThan(posAfterWait.distance(to: startPos), 5.0, "開戦合図前の対陣中は自軍が前進しないこと")
+        XCTAssertEqual(engine.currentMinuteFromMidnight, scenario.dayStartMinute + 2)
+
+        // 軍用ラッパを吹くと使番消費ゼロで予定作戦（前進攻勢）が一斉発動する
+        engine.soundBattleSignal(faction: .player)
+        XCTAssertEqual(engine.playerBattlePhase, .engaged)
+        XCTAssertEqual(engine.availableMessengers[.player], messengersBefore, "全軍への開戦合図は使番を消費しないこと")
+        XCTAssertTrue(engine.events.contains(where: { $0.kind == .battleSignalSounded }))
+
+        for _ in 0..<12 { engine.step() }
+        let posAfterSignal = engine.units.first(where: { $0.name == "待機軍団兵" })!.position
+        XCTAssertGreaterThan(posAfterSignal.x, startPos.x + 120.0, "開戦合図後に部隊が予定作戦通り前進を開始すること")
+    }
+
+    // MARK: - 11. 軍団統合スパン負担ペナルティ & 領地由来ロック検証
+
+    func testGroupSpanOverloadAndLeaderLock() {
+        XCTAssertEqual(CommandAndAI.groupSpanOverloadFactor(unitCount: 2), 1.0, accuracy: 0.001)
+        XCTAssertEqual(CommandAndAI.groupSpanOverloadFactor(unitCount: 3), 1.0, accuracy: 0.001)
+        XCTAssertEqual(CommandAndAI.groupSpanOverloadFactor(unitCount: 4), 0.90, accuracy: 0.001)
+        XCTAssertEqual(CommandAndAI.groupSpanOverloadFactor(unitCount: 5), 0.80, accuracy: 0.001)
+
+        let lockedGroup = CommandGroupBuildSpec(
+            name: "外様大名備",
+            isDirectlyLedBySupreme: false,
+            isLeaderLocked: true,
+            leader: CommanderSpec(name: "外様大名", rank: .groupLeader, commandSkill: 0.74, loyalty: 0.28, trainingMonthsWithSubordinates: 4),
+            initialOrder: .holdLine(sectorID: nil),
+            units: []
+        )
+        XCTAssertTrue(lockedGroup.isLeaderLocked)
+    }
 }

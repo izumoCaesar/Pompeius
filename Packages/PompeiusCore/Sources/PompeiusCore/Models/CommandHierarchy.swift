@@ -166,6 +166,8 @@ public struct CommandGroupBuildSpec: Codable, Equatable, Sendable, Identifiable 
     public let name: String
     /// true の場合、総司令官が直轄（兼任）し第2層への伝令遅延・裏切りをスキップ
     public let isDirectlyLedBySupreme: Bool
+    /// true の場合、領地・家臣団由来のため将官と部隊の引き剥がし（落下傘すげ替え）が不可
+    public let isLeaderLocked: Bool
     public let leader: CommanderSpec?
     public let initialOrder: GroupOrder
     public let units: [UnitBuildSpec]
@@ -174,6 +176,7 @@ public struct CommandGroupBuildSpec: Codable, Equatable, Sendable, Identifiable 
         id: UUID = UUID(),
         name: String,
         isDirectlyLedBySupreme: Bool = false,
+        isLeaderLocked: Bool = false,
         leader: CommanderSpec? = nil,
         initialOrder: GroupOrder,
         units: [UnitBuildSpec]
@@ -181,6 +184,7 @@ public struct CommandGroupBuildSpec: Codable, Equatable, Sendable, Identifiable 
         self.id = id
         self.name = name
         self.isDirectlyLedBySupreme = isDirectlyLedBySupreme
+        self.isLeaderLocked = isLeaderLocked
         self.leader = leader
         self.initialOrder = initialOrder
         self.units = units
@@ -225,6 +229,8 @@ public struct CommandGroupRuntimeState: Codable, Equatable, Sendable, Identifiab
     public let isDirectlyLedBySupreme: Bool
     public var leader: OfficerRuntimeState?
     public var currentOrder: GroupOrder
+    /// 対陣フェーズで待機し、開戦合図（ラッパ／法螺貝）で一斉発動させる予定作戦
+    public var plannedInitialOrder: GroupOrder
     public var pendingOrder: GroupOrder?
     public var pendingOrderDelayTicks: Int
     public var hasBetrayed: Bool
@@ -236,7 +242,8 @@ public struct CommandGroupRuntimeState: Codable, Equatable, Sendable, Identifiab
         faction: Faction,
         isDirectlyLedBySupreme: Bool,
         leader: OfficerRuntimeState?,
-        currentOrder: GroupOrder
+        currentOrder: GroupOrder,
+        plannedInitialOrder: GroupOrder? = nil
     ) {
         self.id = id
         self.name = name
@@ -245,6 +252,7 @@ public struct CommandGroupRuntimeState: Codable, Equatable, Sendable, Identifiab
         self.isDirectlyLedBySupreme = isDirectlyLedBySupreme
         self.leader = leader
         self.currentOrder = currentOrder
+        self.plannedInitialOrder = plannedInitialOrder ?? currentOrder
         self.pendingOrder = nil
         self.pendingOrderDelayTicks = 0
         self.hasBetrayed = false

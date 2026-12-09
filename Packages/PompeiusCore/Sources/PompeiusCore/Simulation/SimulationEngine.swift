@@ -1,5 +1,11 @@
 import Foundation
 
+/// 戦闘進行フェーズ（対陣待機 → 開戦合図による一斉発動）
+public enum BattlePhase: String, Codable, Hashable, Sendable {
+    case standoff // 対陣・待機中（天候や敵の動きを見極め、開戦合図を待つ）
+    case engaged  // 作戦開始済み
+}
+
 /// UI非依存の純粋Swift戦術シミュレーションエンジン（1 Tick = 15秒）
 public struct SimulationEngine: Sendable {
     public static let tickDurationSeconds: Double = 15.0
@@ -11,6 +17,7 @@ public struct SimulationEngine: Sendable {
     public let enemyBuild: ArmyBuildPlan
 
     public private(set) var currentTick: Int = 0
+    public private(set) var playerBattlePhase: BattlePhase = .engaged
     public private(set) var groups: [CommandGroupRuntimeState] = []
     public private(set) var units: [TacticalUnitState] = []
     public private(set) var messengers: [MessengerInFlight] = []
@@ -46,12 +53,14 @@ public struct SimulationEngine: Sendable {
         scenario: ScenarioPackage,
         playerBuild: ArmyBuildPlan? = nil,
         enemyBuild: ArmyBuildPlan? = nil,
-        seed: UInt64 = 42
+        seed: UInt64 = 42,
+        startInStandoff: Bool = false
     ) {
         self.scenario = scenario
         self.randomSeed = seed
         self.playerBuild = playerBuild ?? scenario.recommendedPlayerPreset
         self.enemyBuild = enemyBuild ?? scenario.enemyPreset
+        self.playerBattlePhase = startInStandoff ? .standoff : .engaged
         self.rng = SeededRNG(seed: seed)
 
         var builtGroups: [CommandGroupRuntimeState] = []
@@ -96,13 +105,18 @@ public struct SimulationEngine: Sendable {
             // 通常戦術集団（第2層）と配下コマ（第3層）
             for groupSpec in plan.groups {
                 let leaderState = groupSpec.leader.map { OfficerRuntimeState(spec: $0) }
+                // 対陣モード開始時は、自軍の前線集団は開戦合図までその場で待機(holdLine)し、予定作戦を保持する
+                let activeStartOrder: GroupOrder = (startInStandoff && plan.faction == .player)
+                    ? .holdLine(sectorID: nil)
+                    : groupSpec.initialOrder
                 let groupRuntime = CommandGroupRuntimeState(
                     id: groupSpec.id,
                     name: groupSpec.name,
                     faction: plan.faction,
                     isDirectlyLedBySupreme: groupSpec.isDirectlyLedBySupreme,
                     leader: leaderState,
-                    currentOrder: groupSpec.initialOrder
+                    currentOrder: activeStartOrder,
+                    plannedInitialOrder: groupSpec.initialOrder
                 )
                 builtGroups.append(groupRuntime)
 
@@ -152,6 +166,51 @@ public struct SimulationEngine: Sendable {
     }
 
     // MARK: - Player / Supreme Commander Public Actions
+
+    /// 開戦合図（軍用ラッパ / 法螺貝 / 角笛）を鳴らし、対陣中の全軍団へ予定作戦を一斉発動させる（使番消費ゼロ）
+    public mutating func soundBattleSignal(faction: Faction = .player) {
+        guard !isFinished else { return }
+        if faction == .player {
+            guard playerBattlePhase == .standoff else { return }
+            playerBattlePhase = .engaged
+        }
+
+        let signalLabel: String = switch scenario.eraCatalog.battleSignal {
+        case .tuba:    "軍用ラッパ（トゥバ）"
+        case .horagai: "法螺貝"
+        case .horn:    "戦角笛"
+        }
+
+        events.append(BattleEventLog(
+            tick: currentTick,
+            minuteFromMidnight: currentMinuteFromMidnight,
+            kind: .battleSignalSounded,
+            faction: faction,
+            visibleToPlayerAtTime: true,
+            summary: "\(signalLabel)が響き渡る！全軍、事前の作戦行動を一斉開始！"
+        ))
+
+        for gIdx in groups.indices where groups[gIdx].faction == faction && !groups[gIdx].name.contains("本陣") {
+            let planned = groups[gIdx].plannedInitialOrder
+            if groups[gIdx].isDirectlyLedBySupreme {
+                groups[gIdx].currentOrder = planned
+                groups[gIdx].lastOrderReceivedTick = currentTick
+            } else {
+                // 集団長の技量と共同訓練期間に応じて出足にわずかな差（0〜2 Tick = 0〜30秒）が生じる
+                let skill = groups[gIdx].leader?.effectiveSkill ?? 0.5
+                let train = CommanderSpec.trainingFactor(months: groups[gIdx].leader?.spec.trainingMonthsWithSubordinates ?? 0)
+                let readiness = skill * train
+                if readiness >= 0.72 {
+                    groups[gIdx].currentOrder = planned
+                    groups[gIdx].lastOrderReceivedTick = currentTick
+                } else {
+                    groups[gIdx].pendingOrder = planned
+                    groups[gIdx].pendingOrderDelayTicks = readiness >= 0.52 ? 1 : 2
+                }
+            }
+        }
+        CommandAndAI.updateCommandGroupAssignments(groups: groups, units: &units, map: scenario.mapData, rng: &rng)
+    }
 
     /// 総司令官から戦術集団長へ抽象コマンドを発令（使番を1名派遣、直轄集団は即時処理）
     @discardableResult

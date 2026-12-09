@@ -4,8 +4,18 @@
     "" : {
 
     },
-    "·" : {
+    "%@" : {
 
+    },
+    "%@ — %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ — %2$@"
+          }
+        }
+      }
     },
     "%@ · %@" : {
       "localizations" : {
@@ -17,22 +27,22 @@
         }
       }
     },
-    "%@ · %@ %lld%% · %@ %lld%%" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@ · %2$@ %3$lld%% · %4$@ %5$lld%%"
-          }
-        }
-      }
-    },
     "%@ · %lldm" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$@ · %2$lldm"
+          }
+        }
+      }
+    },
+    "%@ (%lld)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ (%2$lld)"
           }
         }
       }
@@ -67,12 +77,35 @@
         }
       }
     },
-    "%@: %@ · %@: %lld · %@ %@%lld / %@%lld / %@%lld" : {
+    "%@ %lld%% · %@ %lld%% · %@ %lldpt" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "%1$@: %2$@ · %3$@: %4$lld · %5$@ %6$@%7$lld / %8$@%9$lld / %10$@%11$lld"
+            "value" : "%1$@ %2$lld%% · %3$@ %4$lld%% · %5$@ %6$lldpt"
+          }
+        }
+      }
+    },
+    "%@ %lldm" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ %2$lldm"
+          }
+        }
+      }
+    },
+    "%@ ▾" : {
+
+    },
+    "%@: %@ · %@: %@ · %@: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@: %2$@ · %3$@: %4$@ · %5$@: %6$lld"
           }
         }
       }
@@ -100,6 +133,16 @@
     "%lld" : {
 
     },
+    "%lld – %lld%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld – %2$lld%3$@"
+          }
+        }
+      }
+    },
     "%lld : %lld" : {
       "localizations" : {
         "en" : {
@@ -110,22 +153,22 @@
         }
       }
     },
-    "%lld / %lld" : {
+    "%lld. %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "%1$lld / %2$lld"
+            "value" : "%1$lld. %2$@"
           }
         }
       }
     },
-    "%lld / %lld pt" : {
+    "%lld/%lld" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "%1$lld / %2$lld pt"
+            "value" : "%1$lld/%2$lld"
           }
         }
       }
@@ -140,17 +183,52 @@
         }
       }
     },
-    "%lldm × %lldm" : {
+    "%lld%@ · %lld%@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "%1$lldm × %2$lldm"
+            "value" : "%1$lld%2$@ · %3$lld%4$@"
+          }
+        }
+      }
+    },
+    "%lld%@ / %@ %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld%2$@ / %3$@ %4$lld"
+          }
+        }
+      }
+    },
+    "%lld°" : {
+
+    },
+    "%lldm × %lldm · %@–%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lldm × %2$lldm · %3$@–%4$@"
           }
         }
       }
     },
     "%lldx" : {
+
+    },
+    "→%@" : {
+
+    },
+    "↺ -15°" : {
+
+    },
+    "↻ +15°" : {
+
+    },
+    "0m" : {
 
     },
     "aar.title" : {

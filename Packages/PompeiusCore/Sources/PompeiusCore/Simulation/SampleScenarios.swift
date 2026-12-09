@@ -32,6 +32,7 @@ public enum SampleScenarios {
             id: "era_roman_republic",
             eraName: "古代地中海・共和政ローマ期",
             rankLabels: .roman,
+            battleSignal: .tuba,
             archetypes: [
                 UnitArchetype(
                     id: "roman_legionary",
@@ -141,6 +142,7 @@ public enum SampleScenarios {
             id: "era_sengoku",
             eraName: "日本戦国時代（関ヶ原期）",
             rankLabels: .sengoku,
+            battleSignal: .horagai,
             archetypes: [
                 UnitArchetype(
                     id: "samurai_heavy",

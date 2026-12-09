@@ -11,6 +11,12 @@ public enum CommandAndAI {
         return max(0.55, 1.0 - 0.12 * Double(directCount - 1))
     }
 
+    /// 1つの軍団に部隊を統合しすぎた場合（4部隊以上）の統制スパン負担ペナルティ
+    public static func groupSpanOverloadFactor(unitCount: Int) -> Double {
+        if unitCount <= 3 { return 1.0 }
+        return max(0.70, 1.0 - 0.10 * Double(unitCount - 3))
+    }
+
     // MARK: - 1. 伝令（使番）の移動・到着・確率伝達・裏切り判定
 
     public static func updateMessengersAndPendingOrders(
@@ -186,10 +192,13 @@ public enum CommandAndAI {
         events: inout [BattleEventLog]
     ) {
         let overload = directCommandOverloadFactor(groups: allGroups, faction: group.faction)
+        let memberCount = units.filter { $0.groupID == group.id && !$0.isEliminated }.count
+        let spanFactor = groupSpanOverloadFactor(unitCount: memberCount)
+        let combinedOverload = overload * spanFactor
 
         // 総司令官の直轄（兼任）集団は第2層の伝達遅延・裏切りをスキップ
         if group.isDirectlyLedBySupreme {
-            if overload >= 0.99 || rng.chance(overload) {
+            if combinedOverload >= 0.99 || rng.chance(combinedOverload) {
                 group.currentOrder = order
                 group.pendingOrder = nil
                 group.lastOrderReceivedTick = tick
@@ -224,7 +233,7 @@ public enum CommandAndAI {
         let loyaltyFactor = 0.55 + 0.45 * loyalty
 
         let pExec = GeometryMath.clamp(
-            leaderSkill * trainFactor * loyaltyFactor * weather.transmissionModifier * overload,
+            leaderSkill * trainFactor * loyaltyFactor * weather.transmissionModifier * combinedOverload,
             min: 0.15,
             max: 0.98
         )
